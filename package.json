@@ -26,6 +26,7 @@
   "scripts": {
     "dev": "turbo dev",
     "build": "turbo build",
+    "serve": "turbo serve",
     "check-types": "turbo check-types",
     "check": "turbo check-types && ultracite fix",
     "dev:web": "turbo -F web dev",

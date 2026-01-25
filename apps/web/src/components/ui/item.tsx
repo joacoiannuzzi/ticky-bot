@@ -61,7 +61,7 @@ function Item({
   ...props
 }: React.ComponentProps<"div"> &
   VariantProps<typeof itemVariants> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot.Slot : "div";
+  const Comp = asChild ? Slot : "div";
   return (
     <Comp
       className={cn(itemVariants({ variant, size, className }))}

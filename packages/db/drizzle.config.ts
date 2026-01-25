@@ -1,15 +1,22 @@
 import dotenv from "dotenv";
 import { defineConfig } from "drizzle-kit";
+import z from "zod";
 
 dotenv.config({
   path: "../../apps/web/.env",
 });
 
+const env = z.object({
+  DATABASE_URL: z.string(),
+});
+
+const { DATABASE_URL } = env.parse(process.env);
+
 export default defineConfig({
   schema: "./src/schema",
   out: "./src/migrations",
-  dialect: "turso",
+  dialect: "sqlite",
   dbCredentials: {
-    url: process.env.DATABASE_URL || "",
+    url: DATABASE_URL,
   },
 });
