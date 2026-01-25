@@ -14,7 +14,7 @@ export const Route = createFileRoute("/dashboard")({
     const customerState = await getPayment();
     return { session, customerState };
   },
-  loader: async ({ context }) => {
+  loader: ({ context }) => {
     if (!context.session) {
       throw redirect({
         to: "/login",
@@ -28,7 +28,8 @@ function RouteComponent() {
 
   const privateData = useQuery(orpc.privateData.queryOptions());
 
-  const hasProSubscription = (customerState?.activeSubscriptions?.length ?? 0) > 0;
+  const hasProSubscription =
+    (customerState?.activeSubscriptions?.length ?? 0) > 0;
   // For debugging: console.log("Active subscriptions:", customerState?.activeSubscriptions);
 
   return (

@@ -1,5 +1,6 @@
-import { polar, checkout, portal } from "@polar-sh/better-auth";
+import { checkout, polar, portal } from "@polar-sh/better-auth";
 import { db } from "@ticky-bot/db";
+
 import * as schema from "@ticky-bot/db/schema/auth";
 import { env } from "@ticky-bot/env/server";
 import { betterAuth } from "better-auth";
@@ -8,17 +9,11 @@ import { tanstackStartCookies } from "better-auth/tanstack-start";
 
 import { polarClient } from "./lib/payments";
 
-export const auth = betterAuth({
-  database: drizzleAdapter(db, {
-    provider: "sqlite",
-
-    schema: schema,
-  }),
-  trustedOrigins: [env.CORS_ORIGIN],
-  emailAndPassword: {
-    enabled: true,
-  },
-  plugins: [
+const getPolar = () => {
+  if (env.POLAR_ACCESS_TOKEN === "disabled") {
+    return [];
+  }
+  return [
     polar({
       client: polarClient,
       createCustomerOnSignUp: true,
@@ -37,6 +32,17 @@ export const auth = betterAuth({
         portal(),
       ],
     }),
-    tanstackStartCookies(),
-  ],
+  ];
+};
+
+export const auth = betterAuth({
+  database: drizzleAdapter(db, {
+    provider: "sqlite",
+    schema,
+  }),
+  trustedOrigins: [env.CORS_ORIGIN],
+  emailAndPassword: {
+    enabled: true,
+  },
+  plugins: [...getPolar(), tanstackStartCookies()],
 });

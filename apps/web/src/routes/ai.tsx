@@ -2,7 +2,7 @@ import { useChat } from "@ai-sdk/react";
 import { createFileRoute } from "@tanstack/react-router";
 import { DefaultChatTransport } from "ai";
 import { Send } from "lucide-react";
-import { useRef, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 
 import { Button } from "@/components/ui/button";
@@ -24,40 +24,46 @@ function RouteComponent() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, []);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const text = input.trim();
-    if (!text) return;
+    if (!text) {
+      return;
+    }
     sendMessage({ text });
     setInput("");
   };
 
   return (
-    <div className="grid grid-rows-[1fr_auto] overflow-hidden w-full mx-auto p-4">
-      <div className="overflow-y-auto space-y-4 pb-4">
+    <div className="mx-auto grid w-full grid-rows-[1fr_auto] overflow-hidden p-4">
+      <div className="space-y-4 overflow-y-auto pb-4">
         {messages.length === 0 ? (
-          <div className="text-center text-muted-foreground mt-8">
+          <div className="mt-8 text-center text-muted-foreground">
             Ask me anything to get started!
           </div>
         ) : (
           messages.map((message) => (
             <div
-              key={message.id}
-              className={`p-3 rounded-lg ${
-                message.role === "user" ? "bg-primary/10 ml-8" : "bg-secondary/20 mr-8"
+              className={`rounded-lg p-3 ${
+                message.role === "user"
+                  ? "ml-8 bg-primary/10"
+                  : "mr-8 bg-secondary/20"
               }`}
+              key={message.id}
             >
-              <p className="text-sm font-semibold mb-1">
+              <p className="mb-1 font-semibold text-sm">
                 {message.role === "user" ? "You" : "AI Assistant"}
               </p>
               {message.parts?.map((part, index) => {
                 if (part.type === "text") {
                   return (
                     <Streamdown
-                      key={index}
-                      isAnimating={status === "streaming" && message.role === "assistant"}
+                      isAnimating={
+                        status === "streaming" && message.role === "assistant"
+                      }
+                      key={`${message.id}-${index}`}
                     >
                       {part.text}
                     </Streamdown>
@@ -71,17 +77,20 @@ function RouteComponent() {
         <div ref={messagesEndRef} />
       </div>
 
-      <form onSubmit={handleSubmit} className="w-full flex items-center space-x-2 pt-2 border-t">
+      <form
+        className="flex w-full items-center space-x-2 border-t pt-2"
+        onSubmit={handleSubmit}
+      >
         <Input
-          name="prompt"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Type your message..."
-          className="flex-1"
           autoComplete="off"
           autoFocus
+          className="flex-1"
+          name="prompt"
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Type your message..."
+          value={input}
         />
-        <Button type="submit" size="icon">
+        <Button size="icon" type="submit">
           <Send size={18} />
         </Button>
       </form>
