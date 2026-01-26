@@ -3,21 +3,24 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { Button } from "@/components/ui/button";
 import { getPayment } from "@/functions/get-payment";
-import { getUser } from "@/functions/get-user";
+import { getUserSession } from "@/functions/get-user-session";
 import { authClient } from "@/lib/auth-client";
 import { orpc } from "@/utils/orpc";
 
-export const Route = createFileRoute("/dashboard")({
+export const Route = createFileRoute("/_authenticated/_sidebar/dashboard")({
   component: RouteComponent,
   beforeLoad: async () => {
-    const session = await getUser();
+    const session = await getUserSession();
     const customerState = await getPayment();
     return { session, customerState };
   },
   loader: ({ context }) => {
     if (!context.session) {
       throw redirect({
-        to: "/login",
+        to: "/auth/$authView",
+        params: {
+          authView: "sign-in",
+        },
       });
     }
   },

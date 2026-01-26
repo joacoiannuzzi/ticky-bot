@@ -4,6 +4,8 @@ import { drizzle } from "drizzle-orm/libsql";
 
 import * as schema from "./schema";
 
+export * as schema from "./schema";
+
 const client = createClient({
   url: env.DATABASE_URL,
 });

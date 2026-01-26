@@ -1,56 +1,80 @@
-import { type Icon, IconCirclePlusFilled, IconMail } from "@tabler/icons-react";
-
-import { Button } from "@/components/ui/button";
+import { Link, useLocation } from "@tanstack/react-router";
+import {
+  BookOpen,
+  Home,
+  type LucideIcon,
+  MessageSquare,
+  Workflow,
+} from "lucide-react";
 import {
   SidebarGroup,
-  SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import type { FileRouteTypes } from "@/routeTree.gen";
 
-export function NavMain({
-  items,
-}: {
-  items: {
-    title: string;
-    url: string;
-    icon?: Icon;
-  }[];
-}) {
+type NavItemUrl = FileRouteTypes["to"];
+
+interface NavItem {
+  titleKey: string;
+  url: NavItemUrl;
+  icon: LucideIcon;
+}
+
+const items: NavItem[] = [
+  {
+    titleKey: "home",
+    url: "/",
+    icon: Home,
+  },
+  {
+    titleKey: "todos",
+    url: "/todos",
+    icon: MessageSquare,
+  },
+  {
+    titleKey: "ai",
+    url: "/ai",
+    icon: BookOpen,
+  },
+  {
+    titleKey: "dashboard",
+    url: "/dashboard",
+    icon: Workflow,
+  },
+];
+
+export function NavMain() {
+  const location = useLocation();
+  const currentPath = location.pathname;
+
   return (
     <SidebarGroup>
-      <SidebarGroupContent className="flex flex-col gap-2">
-        <SidebarMenu>
-          <SidebarMenuItem className="flex items-center gap-2">
-            <SidebarMenuButton
-              className="min-w-8 bg-primary text-primary-foreground duration-200 ease-linear hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground"
-              tooltip="Quick Create"
-            >
-              <IconCirclePlusFilled />
-              <span>Quick Create</span>
-            </SidebarMenuButton>
-            <Button
-              className="size-8 group-data-[collapsible=icon]:opacity-0"
-              size="icon"
-              variant="outline"
-            >
-              <IconMail />
-              <span className="sr-only">Inbox</span>
-            </Button>
-          </SidebarMenuItem>
-        </SidebarMenu>
-        <SidebarMenu>
-          {items.map((item) => (
-            <SidebarMenuItem key={item.title}>
-              <SidebarMenuButton tooltip={item.title}>
-                {item.icon && <item.icon />}
-                <span>{item.title}</span>
+      <SidebarGroupLabel>Navigation</SidebarGroupLabel>
+      <SidebarMenu className="flex flex-col gap-1">
+        {items.map((item) => {
+          const title = item.titleKey;
+          const isActive =
+            currentPath === item.url ||
+            (item.url !== "/" && currentPath.startsWith(`${item.url}/`));
+          return (
+            <SidebarMenuItem className="p-0" key={item.titleKey}>
+              <SidebarMenuButton
+                className="p-0"
+                isActive={isActive}
+                tooltip={title}
+              >
+                <Link className="flex w-full flex-row gap-2 p-2" to={item.url}>
+                  <item.icon />
+                  <span>{title}</span>
+                </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
-          ))}
-        </SidebarMenu>
-      </SidebarGroupContent>
+          );
+        })}
+      </SidebarMenu>
     </SidebarGroup>
   );
 }
