@@ -10,16 +10,15 @@ import {
 export function NavUser() {
   const { open } = useSidebar();
   return (
-    <SidebarMenu className="space-y-4">
+    <SidebarMenu className="w-full space-y-4">
       <SidebarMenuItem className="flex w-full justify-center">
         <ClientOnly fallback={<ThemeToggleSkeleton />}>
           <ThemeToggle />
         </ClientOnly>
       </SidebarMenuItem>
-      <SidebarMenuItem>
+      <SidebarMenuItem className="flex w-full justify-center">
         <UserButton
           align="start"
-          className="w-full"
           size={open ? "default" : "icon"}
           variant="ghost"
         />

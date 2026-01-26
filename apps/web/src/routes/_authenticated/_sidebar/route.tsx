@@ -23,14 +23,15 @@ function SidebarLayout() {
     >
       <AppSidebar collapsible="icon" />
       <SidebarInset className="overflow-y-hidden">
-        <header className="flex h-16 shrink-0 items-center gap-2">
-          <div className="flex items-center gap-2 px-4">
-            <SidebarTrigger className="-ml-1" />
+        <header className="h-12 w-full px-2">
+          <div className="flex h-full items-center gap-2">
+            <SidebarTrigger className="" />
             <Separator
-              className="mr-2 data-[orientation=vertical]:h-4"
+              className="my-auto data-[orientation=vertical]:h-6"
               orientation="vertical"
             />
           </div>
+          <Separator orientation="horizontal" />
         </header>
         <div className="flex h-full flex-1 flex-col gap-4 overflow-y-hidden p-4 pt-0">
           <Outlet />

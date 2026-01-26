@@ -10,7 +10,7 @@ export const Route = createFileRoute(
 function RouteComponent() {
   const { accountView } = Route.useParams();
   return (
-    <main className="container mx-auto h-full overflow-y-scroll">
+    <main className="container mx-auto h-full overflow-y-scroll pt-4">
       <AccountView pathname={accountView} />
     </main>
   );

@@ -62,11 +62,14 @@ export function NavMain() {
           return (
             <SidebarMenuItem className="p-0" key={item.titleKey}>
               <SidebarMenuButton
-                className="p-0"
+                className="p-2"
                 isActive={isActive}
                 tooltip={title}
               >
-                <Link className="flex w-full flex-row gap-2 p-2" to={item.url}>
+                <Link
+                  className="flex w-full flex-row items-center gap-2"
+                  to={item.url}
+                >
                   <item.icon />
                   <span>{title}</span>
                 </Link>
