@@ -19,6 +19,7 @@ export function NavUser() {
       <SidebarMenuItem className="flex w-full justify-center">
         <UserButton
           align="start"
+          className="flex-1"
           size={open ? "default" : "icon"}
           variant="ghost"
         />
