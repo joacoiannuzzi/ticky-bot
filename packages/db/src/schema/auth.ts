@@ -108,8 +108,15 @@ export const organization = sqliteTable(
     logo: text("logo"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     metadata: text("metadata"),
+    slackTeamId: text("slack_team_id").unique(),
+    slackTeamName: text("slack_team_name"),
+    slackBotToken: text("slack_bot_token"),
+    slackBotUserId: text("slack_bot_user_id"),
   },
-  (table) => [uniqueIndex("organization_slug_uidx").on(table.slug)]
+  (table) => [
+    uniqueIndex("organization_slug_uidx").on(table.slug),
+    uniqueIndex("organization_slack_team_id_uidx").on(table.slackTeamId),
+  ]
 );
 
 export const member = sqliteTable(

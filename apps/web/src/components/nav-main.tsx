@@ -4,6 +4,7 @@ import {
   Home,
   type LucideIcon,
   MessageSquare,
+  Settings,
   Workflow,
 } from "lucide-react";
 import {
@@ -43,6 +44,11 @@ const items: NavItem[] = [
     titleKey: "dashboard",
     url: "/dashboard",
     icon: Workflow,
+  },
+  {
+    titleKey: "config",
+    url: "/organization/config",
+    icon: Settings,
   },
 ];
 

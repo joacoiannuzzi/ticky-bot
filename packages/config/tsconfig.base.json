@@ -19,11 +19,10 @@
     "noFallthroughCasesInSwitch": true,
     "exactOptionalPropertyTypes": true,
     "noImplicitReturns": true,
-    "noPropertyAccessFromIndexSignature": true,
     "noImplicitOverride": true,
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
     "noUncheckedSideEffectImports": true,
-    "types": ["node"]
+    "types": ["node", "bun-types"]
   }
 }

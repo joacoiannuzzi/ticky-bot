@@ -1,0 +1,260 @@
+import { ORPCError } from "@orpc/server";
+import { db, schema } from "@ticky-bot/db";
+import { account } from "@ticky-bot/db/schema/auth";
+import { and, eq } from "drizzle-orm";
+import z from "zod";
+
+import { protectedProcedure } from "../index";
+
+const { member, orgSetting, organization } = schema;
+
+const verifyOrgAdmin = async (userId: string, organizationId: string) => {
+  const memberRecord = await db.query.member.findFirst({
+    where: and(
+      eq(member.userId, userId),
+      eq(member.organizationId, organizationId)
+    ),
+  });
+
+  if (!(memberRecord && ["admin", "owner"].includes(memberRecord.role))) {
+    throw new ORPCError("FORBIDDEN", {
+      message: "You must be an admin to perform this action",
+    });
+  }
+
+  return memberRecord;
+};
+
+const githubApiBaseUrl = "https://api.github.com";
+
+const getGitHubAccessToken = async (userId: string) => {
+  const [githubAccount] = await db
+    .select({ accessToken: account.accessToken })
+    .from(account)
+    .where(and(eq(account.userId, userId), eq(account.providerId, "github")));
+
+  if (!githubAccount?.accessToken) {
+    throw new ORPCError("BAD_REQUEST", {
+      message: "GitHub account is not connected",
+    });
+  }
+
+  return githubAccount.accessToken;
+};
+
+const fetchGitHub = async <T>(token: string, path: string): Promise<T> => {
+  const response = await fetch(`${githubApiBaseUrl}${path}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | { message?: string }
+    | T
+    | null;
+
+  if (!response.ok) {
+    const message =
+      payload && typeof payload === "object" && "message" in payload
+        ? payload.message
+        : "GitHub request failed";
+    throw new ORPCError(
+      response.status === 401 || response.status === 403
+        ? "UNAUTHORIZED"
+        : "BAD_REQUEST",
+      {
+        message: message ?? "GitHub request failed",
+      }
+    );
+  }
+
+  return payload as T;
+};
+
+const normalizeGitHubList = (entries: string[]) =>
+  Array.from(new Set(entries)).sort((a, b) => a.localeCompare(b));
+
+export const organizationRouter = {
+  linkSlack: protectedProcedure
+    .input(
+      z.object({
+        organizationId: z.string(),
+        slackTeamId: z.string(),
+      })
+    )
+    .handler(async ({ input, context }) => {
+      await verifyOrgAdmin(context.session.user.id, input.organizationId);
+
+      const existingOrg = await db.query.organization.findFirst({
+        where: eq(organization.slackTeamId, input.slackTeamId),
+      });
+
+      if (existingOrg && existingOrg.id !== input.organizationId) {
+        throw new ORPCError("CONFLICT", {
+          message:
+            "This Slack workspace is already linked to another organization",
+        });
+      }
+
+      const [updated] = await db
+        .update(organization)
+        .set({ slackTeamId: input.slackTeamId })
+        .where(eq(organization.id, input.organizationId))
+        .returning();
+
+      return updated;
+    }),
+
+  unlinkSlack: protectedProcedure
+    .input(z.object({ organizationId: z.string() }))
+    .handler(async ({ input, context }) => {
+      await verifyOrgAdmin(context.session.user.id, input.organizationId);
+
+      const [updated] = await db
+        .update(organization)
+        .set({ slackTeamId: null })
+        .where(eq(organization.id, input.organizationId))
+        .returning();
+
+      return updated;
+    }),
+
+  getSettings: protectedProcedure
+    .input(z.object({ organizationId: z.string() }))
+    .handler(async ({ input, context }) => {
+      const memberRecord = await db.query.member.findFirst({
+        where: and(
+          eq(member.userId, context.session.user.id),
+          eq(member.organizationId, input.organizationId)
+        ),
+      });
+
+      if (!memberRecord) {
+        throw new ORPCError("FORBIDDEN", {
+          message: "You are not a member of this organization",
+        });
+      }
+
+      const org = await db.query.organization.findFirst({
+        where: eq(organization.id, input.organizationId),
+      });
+
+      if (!org) {
+        throw new ORPCError("NOT_FOUND", {
+          message: "Organization not found",
+        });
+      }
+
+      const settings = await db.query.orgSetting.findFirst({
+        where: eq(orgSetting.organizationId, input.organizationId),
+      });
+
+      return {
+        organization: {
+          id: org.id,
+          name: org.name,
+          slug: org.slug,
+          slackTeamId: org.slackTeamId,
+          slackTeamName: org.slackTeamName,
+          slackBotUserId: org.slackBotUserId,
+        },
+        settings: settings
+          ? {
+              allowedOrgs: settings.allowedOrgs
+                ? (JSON.parse(settings.allowedOrgs) as string[])
+                : [],
+              allowedRepos: settings.allowedRepos
+                ? (JSON.parse(settings.allowedRepos) as string[])
+                : [],
+              updatedAt: settings.updatedAt,
+            }
+          : null,
+      };
+    }),
+
+  updateSettings: protectedProcedure
+    .input(
+      z.object({
+        organizationId: z.string(),
+        allowedOrgs: z.array(z.string()).optional(),
+        allowedRepos: z.array(z.string()).optional(),
+      })
+    )
+    .handler(async ({ input, context }) => {
+      await verifyOrgAdmin(context.session.user.id, input.organizationId);
+
+      const existing = await db.query.orgSetting.findFirst({
+        where: eq(orgSetting.organizationId, input.organizationId),
+      });
+
+      const updateData = {
+        ...(input.allowedOrgs !== undefined && {
+          allowedOrgs: JSON.stringify(input.allowedOrgs),
+        }),
+        ...(input.allowedRepos !== undefined && {
+          allowedRepos: JSON.stringify(input.allowedRepos),
+        }),
+      };
+
+      if (existing) {
+        const [updated] = await db
+          .update(orgSetting)
+          .set(updateData)
+          .where(eq(orgSetting.organizationId, input.organizationId))
+          .returning();
+        return updated;
+      }
+
+      const [created] = await db
+        .insert(orgSetting)
+        .values({
+          organizationId: input.organizationId,
+          allowedOrgs: input.allowedOrgs
+            ? JSON.stringify(input.allowedOrgs)
+            : null,
+          allowedRepos: input.allowedRepos
+            ? JSON.stringify(input.allowedRepos)
+            : null,
+        })
+        .returning();
+
+      return created;
+    }),
+
+  getGithubOrganizations: protectedProcedure
+    .input(z.object({ organizationId: z.string() }))
+    .handler(async ({ input, context }) => {
+      await verifyOrgAdmin(context.session.user.id, input.organizationId);
+      const token = await getGitHubAccessToken(context.session.user.id);
+      const orgs = await fetchGitHub<Array<{ login?: string }>>(
+        token,
+        "/user/orgs?per_page=100"
+      );
+
+      return normalizeGitHubList(
+        orgs
+          .map((org) => org.login)
+          .filter((org): org is string => typeof org === "string")
+      );
+    }),
+
+  getGithubRepositories: protectedProcedure
+    .input(z.object({ organizationId: z.string() }))
+    .handler(async ({ input, context }) => {
+      await verifyOrgAdmin(context.session.user.id, input.organizationId);
+      const token = await getGitHubAccessToken(context.session.user.id);
+      const repos = await fetchGitHub<Array<{ full_name?: string }>>(
+        token,
+        "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member"
+      );
+
+      return normalizeGitHubList(
+        repos
+          .map((repo) => repo.full_name)
+          .filter((repo): repo is string => typeof repo === "string")
+      );
+    }),
+};

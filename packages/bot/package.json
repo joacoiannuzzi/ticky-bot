@@ -1,0 +1,40 @@
+{
+  "name": "@ticky-bot/bot",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./*": {
+      "default": "./src/*.ts"
+    }
+  },
+  "types": "./src/index.d.ts",
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/devtools": "^0.0.8",
+    "@octokit/rest": "^22.0.1",
+    "@openrouter/ai-sdk-provider": "^2.0.2",
+    "@slack/bolt": "^4.6.0",
+    "@slack/types": "^2.19.0",
+    "@slack/web-api": "^7.13.0",
+    "@ticky-bot/db": "workspace:*",
+    "@ticky-bot/env": "workspace:*",
+    "ai": "^6.0.49",
+    "ajv": "^8.17.1",
+    "ajv-draft-04": "^1.0.0",
+    "ajv-formats": "^3.0.1",
+    "drizzle-orm": "catalog:",
+    "extended-markdown-adf-parser": "^2.4.0",
+    "jira.js": "^5.2.2",
+    "neverthrow": "^8.2.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@ticky-bot/config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}
