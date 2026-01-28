@@ -10,7 +10,7 @@ This project was created with [Better-T-Stack](https://github.com/AmanVarshney01
 - **shadcn/ui** - Reusable UI components
 - **oRPC** - End-to-end type-safe APIs with OpenAPI integration
 - **Drizzle** - TypeScript-first ORM
-- **SQLite/Turso** - Database engine
+- **SQLite** - Database engine
 - **Authentication** - Better-Auth
 - **Turborepo** - Optimized monorepo build system
 

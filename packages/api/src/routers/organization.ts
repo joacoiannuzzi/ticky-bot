@@ -1,18 +1,15 @@
 import { ORPCError } from "@orpc/server";
 import { db, schema } from "@ticky-bot/db";
-import { account } from "@ticky-bot/db/schema/auth";
 import { and, eq } from "drizzle-orm";
 import z from "zod";
 
 import { protectedProcedure } from "../index";
 
-const { member, orgSetting, organization } = schema;
-
 const verifyOrgAdmin = async (userId: string, organizationId: string) => {
   const memberRecord = await db.query.member.findFirst({
     where: and(
-      eq(member.userId, userId),
-      eq(member.organizationId, organizationId)
+      eq(schema.member.userId, userId),
+      eq(schema.member.organizationId, organizationId)
     ),
   });
 
@@ -29,9 +26,14 @@ const githubApiBaseUrl = "https://api.github.com";
 
 const getGitHubAccessToken = async (userId: string) => {
   const [githubAccount] = await db
-    .select({ accessToken: account.accessToken })
-    .from(account)
-    .where(and(eq(account.userId, userId), eq(account.providerId, "github")));
+    .select({ accessToken: schema.account.accessToken })
+    .from(schema.account)
+    .where(
+      and(
+        eq(schema.account.userId, userId),
+        eq(schema.account.providerId, "github")
+      )
+    );
 
   if (!githubAccount?.accessToken) {
     throw new ORPCError("BAD_REQUEST", {
@@ -89,7 +91,7 @@ export const organizationRouter = {
       await verifyOrgAdmin(context.session.user.id, input.organizationId);
 
       const existingOrg = await db.query.organization.findFirst({
-        where: eq(organization.slackTeamId, input.slackTeamId),
+        where: eq(schema.organization.slackTeamId, input.slackTeamId),
       });
 
       if (existingOrg && existingOrg.id !== input.organizationId) {
@@ -100,9 +102,9 @@ export const organizationRouter = {
       }
 
       const [updated] = await db
-        .update(organization)
+        .update(schema.organization)
         .set({ slackTeamId: input.slackTeamId })
-        .where(eq(organization.id, input.organizationId))
+        .where(eq(schema.organization.id, input.organizationId))
         .returning();
 
       return updated;
@@ -114,9 +116,9 @@ export const organizationRouter = {
       await verifyOrgAdmin(context.session.user.id, input.organizationId);
 
       const [updated] = await db
-        .update(organization)
+        .update(schema.organization)
         .set({ slackTeamId: null })
-        .where(eq(organization.id, input.organizationId))
+        .where(eq(schema.organization.id, input.organizationId))
         .returning();
 
       return updated;
@@ -127,8 +129,8 @@ export const organizationRouter = {
     .handler(async ({ input, context }) => {
       const memberRecord = await db.query.member.findFirst({
         where: and(
-          eq(member.userId, context.session.user.id),
-          eq(member.organizationId, input.organizationId)
+          eq(schema.member.userId, context.session.user.id),
+          eq(schema.member.organizationId, input.organizationId)
         ),
       });
 
@@ -139,7 +141,7 @@ export const organizationRouter = {
       }
 
       const org = await db.query.organization.findFirst({
-        where: eq(organization.id, input.organizationId),
+        where: eq(schema.organization.id, input.organizationId),
       });
 
       if (!org) {
@@ -149,7 +151,7 @@ export const organizationRouter = {
       }
 
       const settings = await db.query.orgSetting.findFirst({
-        where: eq(orgSetting.organizationId, input.organizationId),
+        where: eq(schema.orgSetting.organizationId, input.organizationId),
       });
 
       return {
@@ -187,7 +189,7 @@ export const organizationRouter = {
       await verifyOrgAdmin(context.session.user.id, input.organizationId);
 
       const existing = await db.query.orgSetting.findFirst({
-        where: eq(orgSetting.organizationId, input.organizationId),
+        where: eq(schema.orgSetting.organizationId, input.organizationId),
       });
 
       const updateData = {
@@ -201,15 +203,15 @@ export const organizationRouter = {
 
       if (existing) {
         const [updated] = await db
-          .update(orgSetting)
+          .update(schema.orgSetting)
           .set(updateData)
-          .where(eq(orgSetting.organizationId, input.organizationId))
+          .where(eq(schema.orgSetting.organizationId, input.organizationId))
           .returning();
         return updated;
       }
 
       const [created] = await db
-        .insert(orgSetting)
+        .insert(schema.orgSetting)
         .values({
           organizationId: input.organizationId,
           allowedOrgs: input.allowedOrgs

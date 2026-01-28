@@ -20,6 +20,7 @@
     "@ticky-bot/auth": "workspace:*",
     "@ticky-bot/db": "workspace:*",
     "@ticky-bot/env": "workspace:*",
+    "@ticky-bot/shared": "workspace:*",
     "dotenv": "catalog:",
     "drizzle-orm": "catalog:",
     "zod": "catalog:"

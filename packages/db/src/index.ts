@@ -1,13 +1,13 @@
-import { createClient } from "@libsql/client";
+import { Database } from "bun:sqlite";
 import { env } from "@ticky-bot/env/server";
-import { drizzle } from "drizzle-orm/libsql";
+import { drizzle } from "drizzle-orm/bun-sqlite";
 
 import * as schema from "./schema";
 
 export * as schema from "./schema";
 
-const client = createClient({
-  url: env.DATABASE_URL,
-});
+// Remove "file:" prefix if present for Bun SQLite
+const dbPath = env.DATABASE_URL.replace(/^file:/, "");
+const client = new Database(dbPath);
 
 export const db = drizzle({ client, schema });

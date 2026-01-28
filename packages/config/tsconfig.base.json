@@ -23,6 +23,6 @@
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
     "noUncheckedSideEffectImports": true,
-    "types": ["node", "bun-types"]
+    "types": ["node", "bun"]
   }
 }

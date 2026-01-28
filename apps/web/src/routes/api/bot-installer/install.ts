@@ -58,7 +58,7 @@ const handleInstall = async ({ request }: { request: Request }) => {
 
   const redirectUri = new URL(
     "/api/bot-installer/callback",
-    env.BETTER_AUTH_URL
+    env.APP_BASE_URL
   ).toString();
   const authorizeUrl = new URL("https://slack.com/oauth/v2/authorize");
   authorizeUrl.searchParams.set("client_id", env.SLACK_CLIENT_ID);

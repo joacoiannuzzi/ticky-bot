@@ -13,7 +13,6 @@
   "addons": ["lefthook", "turborepo", "ultracite"],
   "examples": ["ai", "todo"],
   "auth": "better-auth",
-  "payments": "polar",
   "packageManager": "bun",
   "dbSetup": "none",
   "api": "orpc",

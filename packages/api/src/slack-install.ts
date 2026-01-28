@@ -96,16 +96,18 @@ export const updateOrganizationSlackInstall = async (params: {
   slackTeamName: string | null;
   slackBotToken: string;
   slackBotUserId: string | null;
-}) =>
-  db
+}) => {
+  const { encrypt } = await import("@ticky-bot/shared/crypto");
+  return db
     .update(organization)
     .set({
       slackTeamId: params.slackTeamId,
       slackTeamName: params.slackTeamName,
-      slackBotToken: params.slackBotToken,
+      slackBotToken: encrypt(params.slackBotToken),
       slackBotUserId: params.slackBotUserId,
     })
     .where(eq(organization.id, params.organizationId));
+};
 
 export const clearOrganizationSlackInstall = async (organizationId: string) =>
   db

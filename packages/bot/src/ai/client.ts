@@ -8,7 +8,7 @@ import { wrapModelWithDevtools } from "./devtools";
 
 /**
  * Create an AI client instance
- * Automatically wraps with DevTools middleware if AI_DEVTOOLS=true
+ * Automatically wraps with DevTools middleware if NODE_ENV=development
  */
 export function createAIClient(apiKey: string, model = "openai/gpt-5.1") {
   const openrouter = createOpenRouter({

@@ -17,9 +17,6 @@ export function Providers({ children }: { children: ReactNode }) {
     >
       <AuthQueryProvider>
         <AuthUIProviderTanstack
-          account={{
-            fields: ["name"],
-          }}
           authClient={authClient}
           changeEmail
           deleteUser={{
@@ -35,6 +32,9 @@ export function Providers({ children }: { children: ReactNode }) {
           organization={{}}
           persistClient={false}
           replace={(href) => router.navigate({ href, replace: true })}
+          signUp={{
+            fields: [],
+          }}
         >
           {children}
         </AuthUIProviderTanstack>

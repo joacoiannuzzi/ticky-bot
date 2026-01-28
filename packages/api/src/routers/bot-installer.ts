@@ -68,7 +68,7 @@ export const botInstallerRouter = {
 
       const redirectUri = new URL(
         "/api/bot-installer/callback",
-        env.BETTER_AUTH_URL
+        env.APP_BASE_URL
       ).toString();
       const authorizeUrl = new URL("https://slack.com/oauth/v2/authorize");
       authorizeUrl.searchParams.set("client_id", clientId);
@@ -91,7 +91,7 @@ export const botInstallerRouter = {
       return {
         redirectUrl: new URL(
           "/organization/config",
-          env.BETTER_AUTH_URL
+          env.APP_BASE_URL
         ).toString(),
       };
     }),

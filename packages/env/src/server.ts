@@ -1,6 +1,39 @@
-import "dotenv/config";
+import fs from "node:fs";
+import path from "node:path";
 import { createEnv } from "@t3-oss/env-core";
+import dotenv from "dotenv";
 import { z } from "zod";
+
+// Find the monorepo root by looking for package.json with workspaces field
+function findMonorepoRoot(startDir: string): string {
+  let currentDir = startDir;
+
+  while (currentDir !== path.dirname(currentDir)) {
+    const packageJsonPath = path.join(currentDir, "package.json");
+
+    if (fs.existsSync(packageJsonPath)) {
+      try {
+        const packageJson = JSON.parse(
+          fs.readFileSync(packageJsonPath, "utf8")
+        );
+        if (packageJson.workspaces) {
+          return currentDir;
+        }
+      } catch {
+        // Continue searching if we can't parse the file
+      }
+    }
+
+    currentDir = path.dirname(currentDir);
+  }
+
+  // Fallback to cwd if we can't find the root
+  return process.cwd();
+}
+
+// Load .env from the monorepo root
+const monorepoRoot = findMonorepoRoot(process.cwd());
+dotenv.config({ path: path.join(monorepoRoot, ".env") });
 
 const githubRepoSchema = z
   .string()
@@ -42,20 +75,27 @@ const githubOrgsSchema = z
     return orgs.length > 0 ? orgs : undefined;
   });
 
+// Resolve relative SQLite paths to the monorepo root
+const databaseUrlSchema = z
+  .string()
+  .min(1)
+  .transform((url) => {
+    if (url.startsWith("file:")) {
+      const dbPath = url.slice(5);
+      if (!path.isAbsolute(dbPath)) {
+        return `file:${path.join(monorepoRoot, dbPath)}`;
+      }
+    }
+    return url;
+  });
+
 const env = createEnv({
   server: {
-    NODE_ENV: z
-      .enum(["development", "production", "test"])
-      .default("development"),
-    DATABASE_URL: z.string().min(1),
+    NODE_ENV: z.enum(["development", "production"]).default("production"),
+    DATABASE_URL: databaseUrlSchema,
 
     BETTER_AUTH_SECRET: z.string().min(32),
-    BETTER_AUTH_URL: z.url(),
-
-    POLAR_ACCESS_TOKEN: z.string().min(1),
-    POLAR_SUCCESS_URL: z.url(),
-
-    CORS_ORIGIN: z.url(),
+    APP_BASE_URL: z.url(),
 
     SLACK_BOT_TOKEN: z.string().min(1).optional(),
     SLACK_APP_TOKEN: z.string().min(1),
@@ -86,13 +126,6 @@ const env = createEnv({
 
     OPENROUTER_API_KEY: z.string().min(1),
     AI_MODEL: z.string().optional(),
-    AI_DEVTOOLS: z
-      .string()
-      .optional()
-      .transform((value) => value === "true"),
-
-    WEB_URL: z.url().optional(),
-    ENCRYPTION_KEY: z.string().min(1).optional(),
   },
   runtimeEnv: process.env,
   emptyStringAsUndefined: true,

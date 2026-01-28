@@ -12,12 +12,12 @@ import { type LanguageModel, wrapLanguageModel } from "ai";
  * Check if devtools are enabled by reading from environment
  */
 export function isDevtoolsEnabled(): boolean {
-  return env.AI_DEVTOOLS;
+  return env.NODE_ENV === "development";
 }
 
 /**
  * Initialize AI devtools for debugging
- * Set AI_DEVTOOLS=true in .env to enable
+ * Set NODE_ENV=development in .env to enable
  *
  * Run `npx @ai-sdk/devtools` to view the DevTools UI at http://localhost:4983
  */

@@ -40,13 +40,17 @@ export const createOrganizationStore = (_db: DatabaseClient) => {
       return null;
     }
 
+    const { decrypt } = await import("@ticky-bot/shared/crypto");
+
     return {
       id: result.id,
       name: result.name,
       slug: result.slug,
       slackTeamId: result.slackTeamId,
       slackTeamName: result.slackTeamName,
-      slackBotToken: result.slackBotToken,
+      slackBotToken: result.slackBotToken
+        ? decrypt(result.slackBotToken)
+        : null,
       slackBotUserId: result.slackBotUserId,
       createdAt: result.createdAt,
     };

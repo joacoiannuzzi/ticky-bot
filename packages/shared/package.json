@@ -1,0 +1,21 @@
+{
+  "name": "@ticky-bot/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./crypto": "./src/crypto.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@noble/ciphers": "^2.1.1",
+    "@ticky-bot/env": "workspace:*"
+  },
+  "devDependencies": {
+    "@ticky-bot/config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -13,8 +13,6 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@polar-sh/better-auth": "catalog:",
-    "@polar-sh/sdk": "^0.42.2",
     "@ticky-bot/db": "workspace:*",
     "@ticky-bot/env": "workspace:*",
     "better-auth": "catalog:",

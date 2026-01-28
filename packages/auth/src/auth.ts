@@ -1,39 +1,10 @@
-import { checkout, polar, portal } from "@polar-sh/better-auth";
 import { db } from "@ticky-bot/db";
-
 import * as schema from "@ticky-bot/db/schema/auth";
 import { env } from "@ticky-bot/env/server";
 import { betterAuth, type SocialProviders } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, openAPI, organization } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
-import { polarClient } from "./lib/payments";
-
-const getPolar = () => {
-  if (env.POLAR_ACCESS_TOKEN === "disabled") {
-    return [];
-  }
-  return [
-    polar({
-      client: polarClient,
-      createCustomerOnSignUp: true,
-      enableCustomerPortal: true,
-      use: [
-        checkout({
-          products: [
-            {
-              productId: "your-product-id",
-              slug: "pro",
-            },
-          ],
-          successUrl: env.POLAR_SUCCESS_URL,
-          authenticatedUsersOnly: true,
-        }),
-        portal(),
-      ],
-    }),
-  ];
-};
 
 const getSocialProviders = (): SocialProviders => {
   const providers: SocialProviders = {};
@@ -71,13 +42,15 @@ const socialProviders = getSocialProviders();
 const trustedProviders = Object.keys(socialProviders);
 
 export const auth = betterAuth({
+  baseURL: env.APP_BASE_URL,
+  secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, {
     provider: "sqlite",
     schema,
   }),
   trustedOrigins: Array.from(
     new Set(
-      [env.CORS_ORIGIN, env.BETTER_AUTH_URL, "http://localhost:3001"]
+      [env.APP_BASE_URL]
         .flatMap((origin) => origin.split(","))
         .map((origin) => origin.trim())
         .filter((origin) => origin.length > 0)
@@ -94,6 +67,7 @@ export const auth = betterAuth({
       enabled: trustedProviders.length > 0,
       trustedProviders,
     },
+    encryptOAuthTokens: true,
   },
   user: {
     deleteUser: {
@@ -101,13 +75,8 @@ export const auth = betterAuth({
     },
     changeEmail: {
       enabled: true,
+      updateEmailWithoutVerification: true,
     },
   },
-  plugins: [
-    ...getPolar(),
-    tanstackStartCookies(),
-    openAPI(),
-    admin(),
-    organization(),
-  ],
+  plugins: [tanstackStartCookies(), openAPI(), admin(), organization()],
 });

@@ -30,7 +30,7 @@ const handleDisconnect = async ({ request }: { request: Request }) => {
   await clearOrganizationSlackInstall(organizationId);
 
   return Response.redirect(
-    new URL("/organization/config", env.BETTER_AUTH_URL).toString()
+    new URL("/organization/config", env.APP_BASE_URL).toString()
   );
 };
 

@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@ticky-bot/config": "workspace:*",
+    "@types/bun": "^1.3.6",
     "@types/node": "catalog:",
     "typescript": "catalog:"
   }
