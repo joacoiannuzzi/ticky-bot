@@ -1,17 +1,20 @@
 import { fetchAvailableProjects } from "@bot/jira/metadata";
-import type { Version3Client } from "jira.js";
 import type { BotState } from "../state";
+import {
+  type JiraClientResult,
+  normalizeJiraClientResult,
+} from "../state/clients";
 import { isUnauthorizedError } from "./ticket-creation-utils";
 
 export const fetchProjectsWithRefresh = async (params: {
   bot: BotState;
   teamId: string;
-  jiraClient: Version3Client;
+  jiraClient: JiraClientResult;
 }): Promise<{
-  jiraClient: Version3Client;
+  jiraClient: JiraClientResult;
   projects: ReadonlyArray<{ key: string; name: string; description?: string }>;
 }> => {
-  const initialResult = await fetchAvailableProjects(params.jiraClient);
+  const initialResult = await fetchAvailableProjects(params.jiraClient.client);
   if (initialResult.isOk()) {
     return { jiraClient: params.jiraClient, projects: initialResult.value };
   }
@@ -20,10 +23,13 @@ export const fetchProjectsWithRefresh = async (params: {
     throw initialResult.error;
   }
 
-  const refreshedClient = await params.bot.getJiraClient(params.teamId, {
-    forceRefresh: true,
-  });
-  const retryResult = await fetchAvailableProjects(refreshedClient);
+  const refreshedClient = normalizeJiraClientResult(
+    await params.bot.getJiraClient(params.teamId, {
+      forceRefresh: true,
+    }),
+    params.jiraClient.siteUrl
+  );
+  const retryResult = await fetchAvailableProjects(refreshedClient.client);
   if (retryResult.isErr()) {
     throw retryResult.error;
   }

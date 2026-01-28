@@ -15,6 +15,7 @@ import type { AppMentionEvent, WebClient } from "@slack/web-api";
 import { ResultAsync } from "neverthrow";
 import { cancelAgent, registerAgent, unregisterAgent } from "../agent-tracker";
 import type { BotState } from "../state";
+import { normalizeJiraClientResult } from "../state/clients";
 import { getHelpMessage } from "./help";
 import {
   showCancelled,
@@ -58,9 +59,10 @@ const runTicketRequest = async (params: {
     console.log(`   Found ${thread.messages.length} messages in thread`);
 
     const githubClient = await params.bot.getGitHubClient(params.teamId);
-    const jiraClient = await params.bot.getJiraClient(params.teamId);
-    // Jira site URL is determined from config if using basic auth
-    const jiraSiteUrl = params.bot.config.jira.basic?.host ?? null;
+    const jiraClientResult = normalizeJiraClientResult(
+      await params.bot.getJiraClient(params.teamId),
+      params.bot.config.jira.basic?.host
+    );
 
     const reposToExplore = await loadRepositoriesForRequest({
       bot: params.bot,
@@ -74,12 +76,16 @@ const runTicketRequest = async (params: {
     );
 
     console.log("📋 Fetching available projects from Jira...");
-    const { jiraClient: resolvedJiraClient, projects: availableProjects } =
-      await fetchProjectsWithRefresh({
-        bot: params.bot,
-        teamId: params.teamId,
-        jiraClient,
-      });
+    const {
+      jiraClient: resolvedJiraClientResult,
+      projects: availableProjects,
+    } = await fetchProjectsWithRefresh({
+      bot: params.bot,
+      teamId: params.teamId,
+      jiraClient: jiraClientResult,
+    });
+    const resolvedJiraClient = resolvedJiraClientResult.client;
+    const resolvedJiraSiteUrl = resolvedJiraClientResult.siteUrl;
 
     console.log("🤖 AI agent analyzing conversation and creating ticket...");
 
@@ -93,9 +99,12 @@ const runTicketRequest = async (params: {
       params.client,
       params.event.channel,
       params.event.ts,
-      jiraSiteUrl ?? undefined,
+      resolvedJiraSiteUrl,
       params.statusMessageTs,
-      (options) => params.bot.getJiraClient(params.teamId, options),
+      (options) =>
+        params.bot
+          .getJiraClient(params.teamId, options)
+          .then((result) => result.client),
       params.abortController.signal
     );
 

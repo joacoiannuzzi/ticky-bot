@@ -1,6 +1,7 @@
 import { db } from "@ticky-bot/db";
 import * as schema from "@ticky-bot/db/schema/auth";
 import { env } from "@ticky-bot/env/server";
+import { encrypt } from "@ticky-bot/shared/crypto";
 import { betterAuth, type SocialProviders } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, openAPI, organization } from "better-auth/plugins";
@@ -41,6 +42,42 @@ const getSocialProviders = (): SocialProviders => {
 const socialProviders = getSocialProviders();
 const trustedProviders = Object.keys(socialProviders);
 
+interface AccountTokenFields {
+  accessToken?: string | null | undefined;
+  refreshToken?: string | null | undefined;
+  idToken?: string | null | undefined;
+}
+
+function encryptAccountTokens<T extends AccountTokenFields>(account: T): T {
+  const withEncryptedTokens = { ...account };
+
+  if (typeof account.accessToken === "string") {
+    withEncryptedTokens.accessToken = encrypt(account.accessToken);
+  }
+
+  if (typeof account.refreshToken === "string") {
+    withEncryptedTokens.refreshToken = encrypt(account.refreshToken);
+  }
+
+  if (typeof account.idToken === "string") {
+    withEncryptedTokens.idToken = encrypt(account.idToken);
+  }
+
+  return withEncryptedTokens;
+}
+
+const trustedOrigins = Array.from(
+  new Set(
+    [
+      env.APP_BASE_URL,
+      env.NODE_ENV === "development" ? "http://localhost:3001" : null,
+    ]
+      .filter((origin) => origin !== null)
+      .flatMap((origin) => origin.split(","))
+      .map((origin) => origin.trim())
+      .filter((origin) => origin.length > 0)
+  )
+);
 export const auth = betterAuth({
   baseURL: env.APP_BASE_URL,
   secret: env.BETTER_AUTH_SECRET,
@@ -48,14 +85,25 @@ export const auth = betterAuth({
     provider: "sqlite",
     schema,
   }),
-  trustedOrigins: Array.from(
-    new Set(
-      [env.APP_BASE_URL]
-        .flatMap((origin) => origin.split(","))
-        .map((origin) => origin.trim())
-        .filter((origin) => origin.length > 0)
-    )
-  ),
+  databaseHooks: {
+    account: {
+      create: {
+        before(account, _context) {
+          return Promise.resolve({
+            data: encryptAccountTokens(account),
+          });
+        },
+      },
+      update: {
+        before(account, _context) {
+          return Promise.resolve({
+            data: encryptAccountTokens(account),
+          });
+        },
+      },
+    },
+  },
+  trustedOrigins,
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
@@ -67,7 +115,6 @@ export const auth = betterAuth({
       enabled: trustedProviders.length > 0,
       trustedProviders,
     },
-    encryptOAuthTokens: true,
   },
   user: {
     deleteUser: {

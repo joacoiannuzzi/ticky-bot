@@ -91,7 +91,7 @@ const databaseUrlSchema = z
 
 const env = createEnv({
   server: {
-    NODE_ENV: z.enum(["development", "production"]).default("production"),
+    NODE_ENV: z.enum(["development", "production"]).default("development"),
     DATABASE_URL: databaseUrlSchema,
 
     BETTER_AUTH_SECRET: z.string().min(32),

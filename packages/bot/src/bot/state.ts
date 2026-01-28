@@ -10,10 +10,10 @@ import type { BotConfig } from "@bot/types";
 import type { Octokit } from "@octokit/rest";
 import type { App } from "@slack/bolt";
 import type { LanguageModel } from "ai";
-import type { Version3Client } from "jira.js";
 import {
   createGitHubClientForTeam,
   createJiraClientForTeam,
+  type JiraClientResult,
 } from "./state/clients";
 import {
   buildDefaultRepos,
@@ -31,7 +31,7 @@ export interface BotState {
   getJiraClient: (
     teamId: string,
     options?: { forceRefresh?: boolean }
-  ) => Promise<Version3Client>;
+  ) => Promise<JiraClientResult>;
   stop: () => Promise<void>;
 }
 

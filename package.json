@@ -15,6 +15,7 @@
       "@orpc/client": "^1.12.2",
       "@orpc/openapi": "^1.12.2",
       "@orpc/zod": "^1.12.2",
+      "@octokit/rest": "^22.0.0",
       "better-auth": "^1.4.9",
       "drizzle-orm": "^0.45.1"
     }
@@ -26,7 +27,8 @@
     "serve": "turbo serve",
     "start": "bun run apps/web/.output/server/index.mjs",
     "check-types": "turbo check-types",
-    "check": "turbo check-types && ultracite fix",
+    "lint": "ultracite fix --error-on-warnings",
+    "check": "turbo check-types && bun run lint",
     "db:push": "turbo -F @ticky-bot/db db:push",
     "db:studio": "turbo -F @ticky-bot/db db:studio",
     "db:generate": "turbo -F @ticky-bot/db db:generate",

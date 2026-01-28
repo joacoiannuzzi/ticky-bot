@@ -1,5 +1,7 @@
+import { Octokit } from "@octokit/rest";
 import { ORPCError } from "@orpc/server";
 import { db, schema } from "@ticky-bot/db";
+import { decrypt } from "@ticky-bot/shared/crypto";
 import { and, eq } from "drizzle-orm";
 import z from "zod";
 
@@ -22,8 +24,6 @@ const verifyOrgAdmin = async (userId: string, organizationId: string) => {
   return memberRecord;
 };
 
-const githubApiBaseUrl = "https://api.github.com";
-
 const getGitHubAccessToken = async (userId: string) => {
   const [githubAccount] = await db
     .select({ accessToken: schema.account.accessToken })
@@ -41,43 +41,48 @@ const getGitHubAccessToken = async (userId: string) => {
     });
   }
 
-  return githubAccount.accessToken;
+  return safeDecryptToken(githubAccount.accessToken);
 };
 
-const fetchGitHub = async <T>(token: string, path: string): Promise<T> => {
-  const response = await fetch(`${githubApiBaseUrl}${path}`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
+const createGitHubClient = (token: string) =>
+  new Octokit({
+    auth: token,
   });
 
-  const payload = (await response.json().catch(() => null)) as
-    | { message?: string }
-    | T
-    | null;
-
-  if (!response.ok) {
+const withGitHubErrorHandling = async <T>(
+  action: () => Promise<T>
+): Promise<T> => {
+  try {
+    return await action();
+  } catch (error: unknown) {
+    const status =
+      typeof error === "object" && error !== null && "status" in error
+        ? (error as { status?: number }).status
+        : undefined;
     const message =
-      payload && typeof payload === "object" && "message" in payload
-        ? payload.message
+      typeof error === "object" && error !== null && "message" in error
+        ? (error as { message?: string }).message
         : "GitHub request failed";
+
     throw new ORPCError(
-      response.status === 401 || response.status === 403
-        ? "UNAUTHORIZED"
-        : "BAD_REQUEST",
+      status === 401 || status === 403 ? "UNAUTHORIZED" : "BAD_REQUEST",
       {
         message: message ?? "GitHub request failed",
       }
     );
   }
-
-  return payload as T;
 };
 
 const normalizeGitHubList = (entries: string[]) =>
   Array.from(new Set(entries)).sort((a, b) => a.localeCompare(b));
+
+const safeDecryptToken = (token: string): string => {
+  try {
+    return decrypt(token);
+  } catch {
+    return token;
+  }
+};
 
 export const organizationRouter = {
   linkSlack: protectedProcedure
@@ -231,9 +236,12 @@ export const organizationRouter = {
     .handler(async ({ input, context }) => {
       await verifyOrgAdmin(context.session.user.id, input.organizationId);
       const token = await getGitHubAccessToken(context.session.user.id);
-      const orgs = await fetchGitHub<Array<{ login?: string }>>(
-        token,
-        "/user/orgs?per_page=100"
+      const octokit = createGitHubClient(token);
+      const orgs = await withGitHubErrorHandling<Array<{ login?: string }>>(
+        () =>
+          octokit.paginate(octokit.rest.orgs.listForAuthenticatedUser, {
+            per_page: 100,
+          })
       );
 
       return normalizeGitHubList(
@@ -248,9 +256,15 @@ export const organizationRouter = {
     .handler(async ({ input, context }) => {
       await verifyOrgAdmin(context.session.user.id, input.organizationId);
       const token = await getGitHubAccessToken(context.session.user.id);
-      const repos = await fetchGitHub<Array<{ full_name?: string }>>(
-        token,
-        "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member"
+      const octokit = createGitHubClient(token);
+      const repos = await withGitHubErrorHandling<
+        Array<{ full_name?: string }>
+      >(() =>
+        octokit.paginate(octokit.rest.repos.listForAuthenticatedUser, {
+          per_page: 100,
+          sort: "updated",
+          affiliation: "owner,collaborator,organization_member",
+        })
       );
 
       return normalizeGitHubList(

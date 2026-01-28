@@ -1,8 +1,6 @@
 import { type db, schema } from "@ticky-bot/db";
+import { decrypt } from "@ticky-bot/shared/crypto";
 import { and, eq, inArray } from "drizzle-orm";
-
-const { account, member, organization, orgSetting } = schema;
-
 import { parseStringArray } from "./parsers";
 import type {
   OAuthAccountRecord,
@@ -11,6 +9,8 @@ import type {
   OrganizationRecord,
   OrgSettingsRecord,
 } from "./types";
+
+const { account, member, organization, orgSetting } = schema;
 
 type DatabaseClient = typeof db;
 
@@ -39,8 +39,6 @@ export const createOrganizationStore = (_db: DatabaseClient) => {
     if (!result) {
       return null;
     }
-
-    const { decrypt } = await import("@ticky-bot/shared/crypto");
 
     return {
       id: result.id,
@@ -140,13 +138,18 @@ export const createOrganizationStore = (_db: DatabaseClient) => {
       return null;
     }
 
+    const accessToken = safeDecryptToken(selectedAccount.accessToken, decrypt);
+    const refreshToken = selectedAccount.refreshToken
+      ? safeDecryptToken(selectedAccount.refreshToken, decrypt)
+      : null;
+
     return {
       id: selectedAccount.id,
       userId: selectedAccount.userId,
       providerId: selectedAccount.providerId as OAuthProviderId,
       accountId: selectedAccount.accountId,
-      accessToken: selectedAccount.accessToken,
-      refreshToken: selectedAccount.refreshToken,
+      accessToken,
+      refreshToken,
       accessTokenExpiresAt: selectedAccount.accessTokenExpiresAt,
       refreshTokenExpiresAt: selectedAccount.refreshTokenExpiresAt,
       scope: selectedAccount.scope,
@@ -157,10 +160,13 @@ export const createOrganizationStore = (_db: DatabaseClient) => {
     accountId: string,
     updates: OAuthTokenUpdate
   ): Promise<void> => {
+    const { encrypt } = await import("@ticky-bot/shared/crypto");
     const updateData = {
-      accessToken: updates.accessToken,
+      accessToken: encrypt(updates.accessToken),
       ...(updates.refreshToken !== undefined && {
-        refreshToken: updates.refreshToken,
+        refreshToken: updates.refreshToken
+          ? encrypt(updates.refreshToken)
+          : null,
       }),
       ...(updates.accessTokenExpiresAt !== undefined && {
         accessTokenExpiresAt: updates.accessTokenExpiresAt,
@@ -182,4 +188,15 @@ export const createOrganizationStore = (_db: DatabaseClient) => {
     getOrganizationOAuthAccount,
     updateOAuthAccountTokens,
   };
+};
+
+const safeDecryptToken = (
+  token: string,
+  decrypt: (ciphertext: string) => string
+): string => {
+  try {
+    return decrypt(token);
+  } catch {
+    return token;
+  }
 };

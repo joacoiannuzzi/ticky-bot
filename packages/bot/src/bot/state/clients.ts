@@ -1,6 +1,7 @@
 import type { DatabaseContext, OAuthAccountRecord } from "@bot/db";
 import { createGitHubClient } from "@bot/github/client";
 import {
+  ConfiguredVersion3Client,
   createJiraClient,
   createJiraOAuthClient,
 } from "@bot/jira/client-factory";
@@ -105,12 +106,19 @@ const refreshAtlassianToken = async (
 
 interface AtlassianResource {
   id: string;
+  url: string;
+  name: string;
   scopes?: string[];
 }
 
-const fetchAtlassianResourceId = async (
+interface AtlassianSiteInfo {
+  resourceId: string;
+  siteUrl: string;
+}
+
+const fetchAtlassianSiteInfo = async (
   accessToken: string
-): Promise<string> => {
+): Promise<AtlassianSiteInfo> => {
   const response = await fetch(
     "https://api.atlassian.com/oauth/token/accessible-resources",
     {
@@ -130,12 +138,12 @@ const fetchAtlassianResourceId = async (
 
   for (const resource of resources) {
     if (resource.scopes?.some((scope) => scope.includes("jira"))) {
-      return resource.id;
+      return { resourceId: resource.id, siteUrl: resource.url };
     }
   }
 
-  if (resources[0]?.id) {
-    return resources[0].id;
+  if (resources[0]) {
+    return { resourceId: resources[0].id, siteUrl: resources[0].url };
   }
 
   throw new Error("No Jira resources available for this account.");
@@ -169,19 +177,54 @@ export const createGitHubClientForTeam = async (
   return createGitHubClient(account.accessToken);
 };
 
+export interface JiraClientResult {
+  client: Version3Client;
+  siteUrl: string;
+}
+
+const isJiraClientResult = (
+  value: JiraClientResult | Version3Client
+): value is JiraClientResult =>
+  typeof (value as JiraClientResult).client !== "undefined" &&
+  typeof (value as JiraClientResult).siteUrl === "string";
+
+const getClientHost = (client: Version3Client): string => {
+  if (client instanceof ConfiguredVersion3Client) {
+    return client.getConfig().host ?? "";
+  }
+  return "";
+};
+
+export const normalizeJiraClientResult = (
+  jiraClient: JiraClientResult | Version3Client,
+  fallbackSiteUrl?: string
+): JiraClientResult => {
+  if (isJiraClientResult(jiraClient)) {
+    return jiraClient;
+  }
+
+  return {
+    client: jiraClient,
+    siteUrl: fallbackSiteUrl ?? getClientHost(jiraClient),
+  };
+};
+
 export const createJiraClientForTeam = async (
   teamId: string,
   config: BotConfig,
   db: DatabaseContext,
   options: { forceRefresh?: boolean } = {}
-): Promise<Version3Client> => {
+): Promise<JiraClientResult> => {
   // First, check if we have environment-based Jira configuration
   if (config.jira.basic) {
-    return createJiraClient(
-      config.jira.basic.host,
-      config.jira.basic.email,
-      config.jira.basic.apiToken
-    );
+    return {
+      client: createJiraClient(
+        config.jira.basic.host,
+        config.jira.basic.email,
+        config.jira.basic.apiToken
+      ),
+      siteUrl: config.jira.basic.host,
+    };
   }
 
   // Check if this workspace is linked to an organization
@@ -206,9 +249,12 @@ export const createJiraClientForTeam = async (
     ? await refreshAtlassianToken(account, db)
     : account;
 
-  const resourceId = await fetchAtlassianResourceId(
+  const { resourceId, siteUrl } = await fetchAtlassianSiteInfo(
     refreshedAccount.accessToken
   );
 
-  return createJiraOAuthClient(resourceId, refreshedAccount.accessToken);
+  return {
+    client: createJiraOAuthClient(resourceId, refreshedAccount.accessToken),
+    siteUrl,
+  };
 };
