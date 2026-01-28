@@ -103,6 +103,162 @@ Write code that is **accessible, performant, type-safe, and maintainable**. Focu
 
 ---
 
+## TypeScript & Functional Programming Standards
+
+These rules apply to all `*.ts` and `*.tsx` files. If they conflict with general guidance above, follow these rules.
+
+### Type Safety
+
+- Always specify function parameter and return types
+- Never use `any`; use `unknown` only with narrowing
+- Avoid type assertions (`as Type`); use type guards and type narrowing instead
+- Implement proper runtime type guards
+- Use Zod schemas to validate external data (API responses, user input)
+- Use `as const` for immutable literal types
+
+### Immutability
+
+- Use `const` only; do not use `let` or `var`
+- Do not mutate objects or arrays (`push`, `pop`, `splice`, direct property assignment); return new values instead
+- Use `readonly` and `Readonly<T>` for immutable data structures
+- Consider `Object.freeze()` when true immutability is required
+
+### Functional Programming
+
+- Prefer expressions over statements; avoid mutable control flow
+- Write pure functions without side effects when possible
+- Keep functions short and single-purpose (ideally under 20 lines)
+- Break complex operations into smaller, composable functions
+- Use `map`, `filter`, `reduce`, `flatMap`, `reduceRight` instead of loops
+- Use early returns to reduce nesting and improve readability
+
+### Error Handling with neverthrow
+
+- Use `Result<T, E>` and `ResultAsync<T, E>` for all error handling
+- Never use `try-catch` blocks
+- Define explicit error types (use `AppError` from `@/utils/errors`)
+- Chain operations with `map`, `mapErr`, `andThen`, `orElse`
+- Handle errors explicitly with `isErr()` checks or `orElse()`
+- Convert promises with `ResultAsync.fromPromise()` or `Result.fromThrowable()`
+- Combine async results with `ResultAsync.combine()`
+- Use `ResultAsync.fromSafePromise()` for promises that never reject
+
+### Code Organization
+
+- Keep each function focused on a single responsibility
+- Prefer declarative over imperative code
+- Use descriptive names for functions and variables
+- Extract magic numbers and strings into named constants
+- Avoid deep nesting (max 2-3 levels)
+
+### Examples
+
+#### Bad
+
+```typescript
+function processData(data: any) {
+  let result = [];
+  for (let i = 0; i < data.length; i++) {
+    result.push(data[i] * 2);
+  }
+  return result;
+}
+```
+
+#### Good
+
+```typescript
+function processData(data: readonly number[]): readonly number[] {
+  return data.map((value) => value * 2);
+}
+```
+
+#### Bad
+
+```typescript
+// NEVER use try-catch in this codebase
+async function fetchUser(id: string) {
+  try {
+    const response = await api.get(`/users/${id}`);
+    return response.data as User;
+  } catch (error) {
+    throw error;
+  }
+}
+```
+
+#### Good
+
+```typescript
+import { z } from "zod";
+import { ResultAsync, ok, type Result } from "neverthrow";
+import { AppError, createApiError } from "@/utils/errors";
+
+const userSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+
+type User = z.infer<typeof userSchema>;
+
+function fetchUser(id: string): ResultAsync<User, AppError> {
+  return ResultAsync.fromPromise(
+    api.get(`/users/${id}`),
+    (error) => createApiError("Failed to fetch user", error)
+  ).andThen((response) => validateUser(response.data));
+}
+
+function validateUser(data: unknown): Result<User, AppError> {
+  const result = userSchema.safeParse(data);
+  if (!result.success) {
+    return ResultAsync.fromPromise(
+      Promise.reject(createApiError("Invalid user data", result.error)),
+      (error) => error as AppError
+    );
+  }
+  return ok(result.data);
+}
+```
+
+#### Common Patterns
+
+```typescript
+// Pattern 1: Chaining async operations
+function createTicket(data: TicketData): ResultAsync<Ticket, AppError> {
+  return validateData(data)
+    .andThen((validated) => saveToDatabase(validated))
+    .andThen((saved) => notifySlack(saved))
+    .map((ticket) => {
+      console.log("Ticket created:", ticket.id);
+      return ticket;
+    });
+}
+
+// Pattern 2: Handling errors with fallbacks
+function getConfig(): ResultAsync<Config, AppError> {
+  return loadConfigFromFile()
+    .orElse(() => loadConfigFromEnv())
+    .orElse(() => ResultAsync.fromSafePromise(Promise.resolve(defaultConfig)));
+}
+
+// Pattern 3: Combining multiple async operations
+function fetchAllData(): ResultAsync<CombinedData, AppError> {
+  return ResultAsync.combine([
+    fetchUsers(),
+    fetchPosts(),
+    fetchComments(),
+  ]).map(([users, posts, comments]) => ({ users, posts, comments }));
+}
+
+// Pattern 4: Converting sync operations that might throw
+function parseJson(text: string): Result<unknown, AppError> {
+  return Result.fromThrowable(
+    () => JSON.parse(text),
+    (error) => createParseError("Invalid JSON", error)
+  )();
+}
+```
+
 ## Testing
 
 - Write assertions inside `it()` or `test()` blocks
