@@ -54,44 +54,31 @@ async function removeReaction(
   });
 }
 
-const clockEmojis = [
-  "clock3",
-  "hourglass",
-  "clock6",
-  "alarm_clock",
-  "clock9",
-  "timer_clock",
-  "clock1",
-  "watch",
-  "clock12",
-  "stopwatch",
-  "clock2",
-  "mantelpiece_clock",
-  "clock4",
-  "hourglass_flowing_sand",
-  "clock8",
-] as const;
-
-const clockEmojiSet = new Set<string>(clockEmojis);
+const loadingEmojis = ["zap", "fire", "rocket", "sparkles"] as const;
 
 const buildReactionKey = (channel: string, timestamp: string): string =>
   `${channel}:${timestamp}`;
 
-const getClockEmoji = (currentIndex: number): (typeof clockEmojis)[number] => {
-  const index = currentIndex % clockEmojis.length;
-  return clockEmojis[index] ?? "clock3";
-};
-
-const removeClockReactions = async (
+const removeLoadingReactionsExceptFirst = async (
   client: WebClient,
   channel: string,
   timestamp: string
 ): Promise<void> => {
-  const reactions = await getReactions(client, channel, timestamp);
-  const clockReactions = reactions.filter((emoji) => clockEmojiSet.has(emoji));
-
+  const emojisToRemove = loadingEmojis.slice(1);
   await Promise.all(
-    clockReactions.map((emoji) =>
+    emojisToRemove.map((emoji) =>
+      removeReaction(client, channel, timestamp, emoji)
+    )
+  );
+};
+
+const removeAllLoadingReactions = async (
+  client: WebClient,
+  channel: string,
+  timestamp: string
+): Promise<void> => {
+  await Promise.all(
+    loadingEmojis.map((emoji) =>
       removeReaction(client, channel, timestamp, emoji)
     )
   );
@@ -108,29 +95,39 @@ export const startClockReactionInterval = (
     return Promise.resolve();
   }
 
+  // Add first emoji immediately
+  addReaction(client, channel, timestamp, loadingEmojis[0]).catch((error) => {
+    console.error("Failed to add initial reaction:", error);
+  });
+
+  // Track which emoji index we're at (0-3)
+  tracker.setIndex(key, 0);
+
   const tick = async (): Promise<void> => {
     const currentIndex = tracker.getIndex(key) ?? 0;
-    const nextEmoji = getClockEmoji(currentIndex);
-    tracker.setIndex(key, currentIndex + 1);
-    await addReaction(client, channel, timestamp, nextEmoji);
+    const nextIndex = currentIndex + 1;
+
+    if (nextIndex >= loadingEmojis.length) {
+      // We've reached 4 emojis, reset to just the first one
+      await removeLoadingReactionsExceptFirst(client, channel, timestamp);
+      tracker.setIndex(key, 0);
+    } else {
+      // Add the next emoji
+      const nextEmoji = loadingEmojis[nextIndex];
+      if (nextEmoji !== undefined) {
+        await addReaction(client, channel, timestamp, nextEmoji);
+        tracker.setIndex(key, nextIndex);
+      }
+    }
   };
 
-  const timeoutId = setTimeout(() => {
+  const intervalId = setInterval(() => {
     tick().catch((error) => {
-      console.error("Failed to update clock reaction:", error);
+      console.error("Failed to update loading reaction:", error);
     });
-
-    const intervalId = setInterval(() => {
-      tick().catch((error) => {
-        console.error("Failed to update clock reaction:", error);
-      });
-    }, 30_000);
-
-    tracker.setInterval(key, intervalId);
-    tracker.deleteTimeout(key);
   }, 30_000);
 
-  tracker.setTimeout(key, timeoutId);
+  tracker.setInterval(key, intervalId);
 
   return Promise.resolve();
 };
@@ -165,7 +162,7 @@ export const stopClockReactionInterval = async (
 
   tracker.deleteIndex(key);
   if (options.removeAll ?? false) {
-    await removeClockReactions(client, channel, timestamp);
+    await removeAllLoadingReactions(client, channel, timestamp);
   }
 };
 
