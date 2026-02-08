@@ -73,7 +73,6 @@ export interface JiraIssue {
 
 export interface BotConfig {
   slack: {
-    botToken?: string | undefined;
     appToken: string;
     signingSecret: string;
   };

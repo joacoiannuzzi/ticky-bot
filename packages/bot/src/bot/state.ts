@@ -46,7 +46,6 @@ export const createBot = (
   const slack = createSlackApp({
     appToken: config.slack.appToken,
     signingSecret: config.slack.signingSecret,
-    botToken: config.slack.botToken,
     getInstallation: async (teamId) => {
       const org = await db.getOrganizationBySlackTeam(teamId);
       if (!org) {

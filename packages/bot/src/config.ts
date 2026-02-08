@@ -12,7 +12,6 @@ import type { BotConfig } from "./types";
 export function loadConfig(): BotConfig {
   return {
     slack: {
-      botToken: env.SLACK_BOT_TOKEN,
       appToken: env.SLACK_APP_TOKEN,
       signingSecret: env.SLACK_SIGNING_SECRET,
     },

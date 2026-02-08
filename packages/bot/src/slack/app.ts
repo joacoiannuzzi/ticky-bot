@@ -16,7 +16,6 @@ interface SlackInstallation {
 interface SlackAppOptions {
   appToken: string;
   signingSecret: string;
-  botToken?: string | undefined;
   getInstallation: (teamId: string) => Promise<SlackInstallation | null>;
 }
 
@@ -26,7 +25,6 @@ interface SlackAppOptions {
 export function createSlackApp({
   appToken,
   signingSecret,
-  botToken,
   getInstallation,
 }: SlackAppOptions): App {
   return new App({
@@ -35,9 +33,6 @@ export function createSlackApp({
     socketMode: true,
     authorize: async ({ teamId }) => {
       if (!teamId) {
-        if (botToken) {
-          return { botToken };
-        }
         throw new Error("Missing Slack team ID for authorization");
       }
 
@@ -49,10 +44,6 @@ export function createSlackApp({
             ? { botUserId: installation.botUserId }
             : {}),
         };
-      }
-
-      if (botToken) {
-        return { botToken };
       }
 
       throw new Error("No Slack bot token configured for this workspace");

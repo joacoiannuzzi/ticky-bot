@@ -100,7 +100,6 @@ const env = createEnv({
     BETTER_AUTH_SECRET: z.string().min(32),
     APP_BASE_URL: z.url(),
 
-    SLACK_BOT_TOKEN: z.string().min(1).optional(),
     SLACK_APP_TOKEN: z.string().min(1),
     SLACK_SIGNING_SECRET: z.string().min(1),
 
