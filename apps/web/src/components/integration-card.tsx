@@ -38,6 +38,7 @@ interface IntegrationCardProps {
   provider: ApiKeyProvider;
   organizationId: string;
   // OAuth props
+  oauthEnabled?: boolean;
   oauthConnected: boolean;
   oauthDetails: DetailItem[];
   oauthButtonIcon: ReactNode;
@@ -51,6 +52,8 @@ interface IntegrationCardProps {
   // API Key props
   apiKeyConfigured: boolean;
   onApiKeyUpdate: () => void;
+  // Additional content (e.g., repository access for GitHub)
+  children?: ReactNode;
 }
 
 type ConnectionMethod = "oauth" | "apiKey" | "none";
@@ -333,11 +336,11 @@ function SlackApiKeyForm({
         },
       }),
     onSuccess: () => {
-      toast.success("Slack bot token saved successfully");
+      toast.success("Slack credentials saved successfully");
       onSuccess();
     },
     onError: (error) => {
-      toast.error(`Failed to save bot token: ${error.message}`);
+      toast.error(`Failed to save credentials: ${error.message}`);
     },
   });
 
@@ -379,7 +382,8 @@ function SlackApiKeyForm({
               value={field.state.value}
             />
             <p className="text-muted-foreground text-xs">
-              Workspace info will be auto-detected from your bot token
+              Found in OAuth & Permissions. Workspace info will be
+              auto-detected.
             </p>
             {field.state.meta.errors.map((error) => (
               <p className="text-destructive text-sm" key={error?.message}>
@@ -398,7 +402,7 @@ function SlackApiKeyForm({
               disabled={!state.canSubmit || state.isSubmitting}
               type="submit"
             >
-              {state.isSubmitting ? "Validating..." : "Save Bot Token"}
+              {state.isSubmitting ? "Validating..." : "Save Slack Credentials"}
             </Button>
           </DialogFooter>
         )}
@@ -425,9 +429,9 @@ const providerFormConfig: Record<
       "Enter a GitHub Personal Access Token. Generate one from GitHub Developer Settings with repo scope.",
   },
   slack: {
-    dialogTitle: "Configure Slack Bot Token",
+    dialogTitle: "Configure Slack App Credentials",
     dialogDescription:
-      "Enter a Slack Bot Token. You can find this in your Slack app settings under OAuth & Permissions.",
+      "Enter your Slack app credentials. The Bot Token is required, while App Token and Signing Secret are optional but recommended for full functionality.",
   },
 };
 
@@ -494,6 +498,7 @@ export function IntegrationCard({
   icon,
   provider,
   organizationId,
+  oauthEnabled = true,
   oauthConnected,
   oauthDetails,
   oauthButtonIcon,
@@ -506,6 +511,7 @@ export function IntegrationCard({
   oauthSecondaryAction,
   apiKeyConfigured,
   onApiKeyUpdate,
+  children,
 }: IntegrationCardProps) {
   const connectionMethod = getConnectionMethod(
     oauthConnected,
@@ -556,65 +562,81 @@ export function IntegrationCard({
       </CardHeader>
       <CardContent className="space-y-4">
         {/* OAuth Section */}
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <h4 className="font-medium text-sm">OAuth Connection</h4>
-            {oauthConnected && (
-              <Badge className="text-xs" variant="secondary">
-                Active
-              </Badge>
-            )}
-          </div>
+        {(oauthEnabled || oauthConnected || oauthSecondaryAction) && (
+          <>
+            <div className="space-y-3">
+              {(oauthEnabled || oauthConnected) && (
+                <>
+                  <div className="flex items-center gap-2">
+                    <h4 className="font-medium text-sm">OAuth Connection</h4>
+                    {oauthConnected && (
+                      <Badge className="text-xs" variant="secondary">
+                        Active
+                      </Badge>
+                    )}
+                  </div>
 
-          {oauthConnected && oauthDetails.length > 0 && (
-            <div className="space-y-1 text-muted-foreground text-xs">
-              {oauthDetails.map((detail) => (
-                <p key={detail.label}>
-                  {detail.label}: {detail.value}
+                  {oauthConnected && oauthDetails.length > 0 && (
+                    <div className="space-y-1 text-muted-foreground text-xs">
+                      {oauthDetails.map((detail) => (
+                        <p key={detail.label}>
+                          {detail.label}: {detail.value}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                {oauthEnabled && (
+                  <>
+                    <Button
+                      disabled={
+                        isOAuthConnecting || apiKeyConfigured || oauthConnected
+                      }
+                      onClick={onOAuthConnect}
+                      variant="outline"
+                    >
+                      {oauthButtonIcon}
+                      <span className="ml-2">
+                        {isOAuthConnecting ? "Connecting..." : oauthButtonLabel}
+                      </span>
+                    </Button>
+                    {oauthConnected && (
+                      <Button
+                        disabled={isOAuthDisconnecting}
+                        onClick={onOAuthDisconnect}
+                        variant="destructive"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        <span className="ml-2">
+                          {isOAuthDisconnecting
+                            ? "Disconnecting..."
+                            : "Disconnect"}
+                        </span>
+                      </Button>
+                    )}
+                  </>
+                )}
+                {oauthSecondaryAction}
+              </div>
+
+              {oauthEnabled && apiKeyConfigured && !oauthConnected && (
+                <p className="text-muted-foreground text-xs">
+                  Remove the API key below to use OAuth instead.
                 </p>
-              ))}
+              )}
+              {oauthEnabled && !(apiKeyConfigured || oauthConnected) && (
+                <p className="text-muted-foreground text-xs">
+                  We redirect you to {title} to complete the connection.
+                </p>
+              )}
             </div>
-          )}
 
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button
-              disabled={isOAuthConnecting || apiKeyConfigured || oauthConnected}
-              onClick={onOAuthConnect}
-              variant="outline"
-            >
-              {oauthButtonIcon}
-              <span className="ml-2">
-                {isOAuthConnecting ? "Connecting..." : oauthButtonLabel}
-              </span>
-            </Button>
-            {oauthConnected && (
-              <Button
-                disabled={isOAuthDisconnecting}
-                onClick={onOAuthDisconnect}
-                variant="destructive"
-              >
-                <Trash2 className="h-4 w-4" />
-                <span className="ml-2">
-                  {isOAuthDisconnecting ? "Disconnecting..." : "Disconnect"}
-                </span>
-              </Button>
-            )}
-            {oauthSecondaryAction}
-          </div>
-
-          {apiKeyConfigured && !oauthConnected && (
-            <p className="text-muted-foreground text-xs">
-              Remove the API key below to use OAuth instead.
-            </p>
-          )}
-          {!(apiKeyConfigured || oauthConnected) && (
-            <p className="text-muted-foreground text-xs">
-              We redirect you to {title} to complete the connection.
-            </p>
-          )}
-        </div>
-
-        <Separator />
+            <Separator />
+          </>
+        )}
 
         {/* API Key Section */}
         <div className="space-y-3">
@@ -659,6 +681,14 @@ export function IntegrationCard({
             </p>
           )}
         </div>
+
+        {/* Additional content (e.g., repository access for GitHub) */}
+        {children && (
+          <>
+            <Separator />
+            {children}
+          </>
+        )}
       </CardContent>
     </Card>
   );

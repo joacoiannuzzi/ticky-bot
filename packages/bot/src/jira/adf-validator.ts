@@ -23,10 +23,11 @@ const getPropertyValue = (node: unknown, key: string): unknown => {
 };
 
 function findMostProblematicPath(errors: ValidationError[]): string {
-  const grouped = Object.groupBy(errors, (err) => err.instancePath);
-  const mostProblematic = Object.entries(grouped).reduce(
-    (max, [path, entries]) => {
-      const count = entries?.length ?? 0;
+  const uniquePaths = [...new Set(errors.map((err) => err.instancePath))];
+
+  const mostProblematic = uniquePaths.reduce(
+    (max, path) => {
+      const count = errors.filter((err) => err.instancePath === path).length;
       return count > max.count ? { path, count } : max;
     },
     { path: "", count: 0 }

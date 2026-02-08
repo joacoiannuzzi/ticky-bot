@@ -100,3 +100,14 @@ export const organizationApiKeyRelations = relations(
     }),
   })
 );
+
+// Global app settings (admin-only)
+// Stores encrypted values for sensitive configuration
+export const appSettings = sqliteTable("app_settings", {
+  key: text("key").primaryKey(),
+  value: text("value"), // Encrypted for secrets
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .$onUpdate(() => new Date())
+    .notNull(),
+});

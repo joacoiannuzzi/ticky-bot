@@ -31,13 +31,12 @@ export function summarizeToolUsage(
     Array.isArray(step.toolCalls) ? step.toolCalls : []
   );
 
-  const groupedCalls = Object.groupBy(toolCalls, (toolCall) =>
-    getToolCallName(toolCall)
-  );
+  const names = toolCalls.map((toolCall) => getToolCallName(toolCall));
+  const uniqueNames = [...new Set(names)];
 
   return Object.fromEntries(
-    Object.entries(groupedCalls).map(([toolName, calls]) => {
-      const total = calls?.length ?? 0;
+    uniqueNames.map((toolName) => {
+      const total = names.filter((n) => n === toolName).length;
       return [
         toolName,
         {

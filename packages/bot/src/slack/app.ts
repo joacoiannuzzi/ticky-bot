@@ -14,19 +14,27 @@ interface SlackInstallation {
 }
 
 interface SlackAppOptions {
-  appToken: string;
-  signingSecret: string;
+  appToken?: string | undefined;
+  signingSecret?: string | undefined;
   getInstallation: (teamId: string) => Promise<SlackInstallation | null>;
 }
 
 /**
  * Create a Slack App instance
+ * Returns null if appToken or signingSecret are not provided
  */
 export function createSlackApp({
   appToken,
   signingSecret,
   getInstallation,
-}: SlackAppOptions): App {
+}: SlackAppOptions): App | null {
+  if (!(appToken && signingSecret)) {
+    console.log(
+      "⚠️  Slack app not configured: SLACK_APP_TOKEN or SLACK_SIGNING_SECRET not set"
+    );
+    return null;
+  }
+
   return new App({
     appToken,
     signingSecret,

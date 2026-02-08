@@ -1,15 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { getErrorMessage } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
 import { MultiSelectSection } from "./multi-select-section";
@@ -19,7 +11,7 @@ export interface RepositorySettings {
   allowedRepos: string[];
 }
 
-export interface RepositoryAccessCardProps {
+export interface GitHubRepositoryAccessProps {
   organizationId: string;
   githubConnected: boolean;
   settings: RepositorySettings | null;
@@ -42,12 +34,12 @@ const getSelectLabel = (
   return `Select ${entityLabel}`;
 };
 
-export function RepositoryAccessCard({
+export function GitHubRepositoryAccess({
   organizationId,
   githubConnected,
   settings,
   onSettingsUpdated,
-}: RepositoryAccessCardProps) {
+}: GitHubRepositoryAccessProps) {
   const [allowedOrgs, setAllowedOrgs] = useState<string[]>(
     settings?.allowedOrgs ?? []
   );
@@ -56,6 +48,12 @@ export function RepositoryAccessCard({
   );
   const [orgsOpen, setOrgsOpen] = useState(false);
   const [reposOpen, setReposOpen] = useState(false);
+
+  // Sync state when settings prop changes
+  useEffect(() => {
+    setAllowedOrgs(settings?.allowedOrgs ?? []);
+    setAllowedRepos(settings?.allowedRepos ?? []);
+  }, [settings]);
 
   const settingsData = settings ?? { allowedOrgs: [], allowedRepos: [] };
 
@@ -149,61 +147,61 @@ export function RepositoryAccessCard({
   };
 
   return (
-    <Card>
-      <form onSubmit={handleRepositorySave}>
-        <CardHeader>
-          <CardTitle>Repository Access</CardTitle>
-          <CardDescription>
-            Allowed GitHub organizations and repositories for this workspace
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <MultiSelectSection
-            disabled={!githubConnected || githubOrgsQuery.isLoading}
-            emptyLabel="No organizations found."
-            error={githubConnected && githubOrgsQuery.isError}
-            errorLabel="Failed to load GitHub organizations."
-            items={allowedOrgs}
-            label="Allowed Organizations"
-            loading={githubOrgsQuery.isLoading}
-            loadingLabel="Loading organizations..."
-            onOpenChange={setOrgsOpen}
-            onRemove={removeOrg}
-            onToggle={toggleOrg}
-            open={orgsOpen}
-            options={orgOptions}
-            searchPlaceholder="Search organizations..."
-            selectLabel={orgSelectLabel}
-          />
-          <MultiSelectSection
-            disabled={!githubConnected || githubReposQuery.isLoading}
-            emptyLabel="No repositories found."
-            error={githubConnected && githubReposQuery.isError}
-            errorLabel="Failed to load GitHub repositories."
-            items={allowedRepos}
-            label="Allowed Repositories"
-            loading={githubReposQuery.isLoading}
-            loadingLabel="Loading repositories..."
-            onOpenChange={setReposOpen}
-            onRemove={removeRepo}
-            onToggle={toggleRepo}
-            open={reposOpen}
-            options={repoOptions}
-            searchPlaceholder="Search repositories..."
-            selectLabel={repoSelectLabel}
-          />
-        </CardContent>
-        <CardFooter className="justify-end">
-          <Button
-            disabled={!hasRepositoryChanges || updateSettingsMutation.isPending}
-            type="submit"
-          >
-            {updateSettingsMutation.isPending
-              ? "Saving..."
-              : "Save access rules"}
-          </Button>
-        </CardFooter>
-      </form>
-    </Card>
+    <form className="space-y-4" onSubmit={handleRepositorySave}>
+      <div className="space-y-3">
+        <h4 className="font-medium text-sm">Repository Access</h4>
+        <p className="text-muted-foreground text-xs">
+          Configure which GitHub organizations and repositories the bot can
+          access
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <MultiSelectSection
+          disabled={!githubConnected || githubOrgsQuery.isLoading}
+          emptyLabel="No organizations found."
+          error={githubConnected && githubOrgsQuery.isError}
+          errorLabel="Failed to load GitHub organizations."
+          items={allowedOrgs}
+          label="Allowed Organizations"
+          loading={githubOrgsQuery.isLoading}
+          loadingLabel="Loading organizations..."
+          onOpenChange={setOrgsOpen}
+          onRemove={removeOrg}
+          onToggle={toggleOrg}
+          open={orgsOpen}
+          options={orgOptions}
+          searchPlaceholder="Search organizations..."
+          selectLabel={orgSelectLabel}
+        />
+        <MultiSelectSection
+          disabled={!githubConnected || githubReposQuery.isLoading}
+          emptyLabel="No repositories found."
+          error={githubConnected && githubReposQuery.isError}
+          errorLabel="Failed to load GitHub repositories."
+          items={allowedRepos}
+          label="Allowed Repositories"
+          loading={githubReposQuery.isLoading}
+          loadingLabel="Loading repositories..."
+          onOpenChange={setReposOpen}
+          onRemove={removeRepo}
+          onToggle={toggleRepo}
+          open={reposOpen}
+          options={repoOptions}
+          searchPlaceholder="Search repositories..."
+          selectLabel={repoSelectLabel}
+        />
+      </div>
+
+      <div className="flex justify-end">
+        <Button
+          disabled={!hasRepositoryChanges || updateSettingsMutation.isPending}
+          size="sm"
+          type="submit"
+        >
+          {updateSettingsMutation.isPending ? "Saving..." : "Save access rules"}
+        </Button>
+      </div>
+    </form>
   );
 }

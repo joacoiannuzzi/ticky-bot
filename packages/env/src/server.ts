@@ -100,8 +100,8 @@ const env = createEnv({
     BETTER_AUTH_SECRET: z.string().min(32),
     APP_BASE_URL: z.url(),
 
-    SLACK_APP_TOKEN: z.string().min(1),
-    SLACK_SIGNING_SECRET: z.string().min(1),
+    SLACK_APP_TOKEN: z.string().min(1).optional(),
+    SLACK_SIGNING_SECRET: z.string().min(1).optional(),
 
     GITHUB_CLIENT_ID: z.string().min(1).optional(),
     GITHUB_CLIENT_SECRET: z.string().min(1).optional(),

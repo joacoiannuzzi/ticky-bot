@@ -4,6 +4,7 @@ import { z } from "zod";
 export const stringArraySchema = z.array(z.string());
 
 export type DatabaseClient = typeof db;
+export type DBClient = typeof db;
 
 export interface OrganizationRecord {
   id: string;
@@ -132,4 +133,7 @@ export interface DatabaseContext {
   getOrganizationApiKeysStatus: (
     organizationId: string
   ) => Promise<readonly ApiKeyConfiguredStatus[]>;
+  // Global app settings
+  getSlackAppToken: () => Promise<string | null>;
+  getSlackSigningSecret: () => Promise<string | null>;
 }

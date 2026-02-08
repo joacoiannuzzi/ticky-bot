@@ -27,6 +27,7 @@ import { Route as AuthenticatedSidebarDashboardRouteImport } from './routes/_aut
 import { Route as AuthenticatedSidebarAiRouteImport } from './routes/_authenticated/_sidebar/ai'
 import { Route as AuthenticatedSidebarOrganizationConfigRouteImport } from './routes/_authenticated/_sidebar/organization/config'
 import { Route as AuthenticatedSidebarOrganizationOrganizationViewRouteImport } from './routes/_authenticated/_sidebar/organization/$organizationView'
+import { Route as AuthenticatedSidebarAdminSettingsRouteImport } from './routes/_authenticated/_sidebar/admin/settings'
 import { Route as AuthenticatedSidebarAccountAccountViewRouteImport } from './routes/_authenticated/_sidebar/account/$accountView'
 
 const AcceptInvitationRoute = AcceptInvitationRouteImport.update({
@@ -125,6 +126,12 @@ const AuthenticatedSidebarOrganizationOrganizationViewRoute =
     path: '/organization/$organizationView',
     getParentRoute: () => AuthenticatedSidebarRouteRoute,
   } as any)
+const AuthenticatedSidebarAdminSettingsRoute =
+  AuthenticatedSidebarAdminSettingsRouteImport.update({
+    id: '/admin/settings',
+    path: '/admin/settings',
+    getParentRoute: () => AuthenticatedSidebarRouteRoute,
+  } as any)
 const AuthenticatedSidebarAccountAccountViewRoute =
   AuthenticatedSidebarAccountAccountViewRouteImport.update({
     id: '/account/$accountView',
@@ -148,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/api/bot-installer/install': typeof ApiBotInstallerInstallRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/account/$accountView': typeof AuthenticatedSidebarAccountAccountViewRoute
+  '/admin/settings': typeof AuthenticatedSidebarAdminSettingsRoute
   '/organization/$organizationView': typeof AuthenticatedSidebarOrganizationOrganizationViewRoute
   '/organization/config': typeof AuthenticatedSidebarOrganizationConfigRoute
 }
@@ -167,6 +175,7 @@ export interface FileRoutesByTo {
   '/api/bot-installer/install': typeof ApiBotInstallerInstallRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/account/$accountView': typeof AuthenticatedSidebarAccountAccountViewRoute
+  '/admin/settings': typeof AuthenticatedSidebarAdminSettingsRoute
   '/organization/$organizationView': typeof AuthenticatedSidebarOrganizationOrganizationViewRoute
   '/organization/config': typeof AuthenticatedSidebarOrganizationConfigRoute
 }
@@ -189,6 +198,7 @@ export interface FileRoutesById {
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/_authenticated/_sidebar/': typeof AuthenticatedSidebarIndexRoute
   '/_authenticated/_sidebar/account/$accountView': typeof AuthenticatedSidebarAccountAccountViewRoute
+  '/_authenticated/_sidebar/admin/settings': typeof AuthenticatedSidebarAdminSettingsRoute
   '/_authenticated/_sidebar/organization/$organizationView': typeof AuthenticatedSidebarOrganizationOrganizationViewRoute
   '/_authenticated/_sidebar/organization/config': typeof AuthenticatedSidebarOrganizationConfigRoute
 }
@@ -210,6 +220,7 @@ export interface FileRouteTypes {
     | '/api/bot-installer/install'
     | '/api/rpc/$'
     | '/account/$accountView'
+    | '/admin/settings'
     | '/organization/$organizationView'
     | '/organization/config'
   fileRoutesByTo: FileRoutesByTo
@@ -229,6 +240,7 @@ export interface FileRouteTypes {
     | '/api/bot-installer/install'
     | '/api/rpc/$'
     | '/account/$accountView'
+    | '/admin/settings'
     | '/organization/$organizationView'
     | '/organization/config'
   id:
@@ -250,6 +262,7 @@ export interface FileRouteTypes {
     | '/api/rpc/$'
     | '/_authenticated/_sidebar/'
     | '/_authenticated/_sidebar/account/$accountView'
+    | '/_authenticated/_sidebar/admin/settings'
     | '/_authenticated/_sidebar/organization/$organizationView'
     | '/_authenticated/_sidebar/organization/config'
   fileRoutesById: FileRoutesById
@@ -394,6 +407,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSidebarOrganizationOrganizationViewRouteImport
       parentRoute: typeof AuthenticatedSidebarRouteRoute
     }
+    '/_authenticated/_sidebar/admin/settings': {
+      id: '/_authenticated/_sidebar/admin/settings'
+      path: '/admin/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AuthenticatedSidebarAdminSettingsRouteImport
+      parentRoute: typeof AuthenticatedSidebarRouteRoute
+    }
     '/_authenticated/_sidebar/account/$accountView': {
       id: '/_authenticated/_sidebar/account/$accountView'
       path: '/account/$accountView'
@@ -411,6 +431,7 @@ interface AuthenticatedSidebarRouteRouteChildren {
   AuthenticatedSidebarTodosRoute: typeof AuthenticatedSidebarTodosRoute
   AuthenticatedSidebarIndexRoute: typeof AuthenticatedSidebarIndexRoute
   AuthenticatedSidebarAccountAccountViewRoute: typeof AuthenticatedSidebarAccountAccountViewRoute
+  AuthenticatedSidebarAdminSettingsRoute: typeof AuthenticatedSidebarAdminSettingsRoute
   AuthenticatedSidebarOrganizationOrganizationViewRoute: typeof AuthenticatedSidebarOrganizationOrganizationViewRoute
   AuthenticatedSidebarOrganizationConfigRoute: typeof AuthenticatedSidebarOrganizationConfigRoute
 }
@@ -424,6 +445,8 @@ const AuthenticatedSidebarRouteRouteChildren: AuthenticatedSidebarRouteRouteChil
     AuthenticatedSidebarIndexRoute: AuthenticatedSidebarIndexRoute,
     AuthenticatedSidebarAccountAccountViewRoute:
       AuthenticatedSidebarAccountAccountViewRoute,
+    AuthenticatedSidebarAdminSettingsRoute:
+      AuthenticatedSidebarAdminSettingsRoute,
     AuthenticatedSidebarOrganizationOrganizationViewRoute:
       AuthenticatedSidebarOrganizationOrganizationViewRoute,
     AuthenticatedSidebarOrganizationConfigRoute:

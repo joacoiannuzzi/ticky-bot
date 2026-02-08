@@ -5,15 +5,25 @@
 
 import { startSlackApp } from "@bot/slack/app";
 import type { AppError } from "@bot/utils/errors";
-import type { ResultAsync } from "neverthrow";
+import { okAsync, type ResultAsync } from "neverthrow";
 import type { BotContext } from "./state";
 
 /**
  * Start the bot
  */
 export function startBot(bot: BotContext): ResultAsync<void, AppError> {
-  return startSlackApp(bot.slack).map(() => {
+  const slackStartResult = bot.slack
+    ? startSlackApp(bot.slack)
+    : okAsync(undefined);
+
+  return slackStartResult.map(() => {
+    bot.markSlackStarted();
     console.log("🚀 Ticky Bot is running!");
+    console.log(
+      bot.slack
+        ? "   Slack: Connected (Socket Mode)"
+        : "   Slack: Not configured (SLACK_APP_TOKEN/SLACK_SIGNING_SECRET not set)"
+    );
     console.log("   Jira: Connected (projects auto-discovered)");
     console.log("   GitHub: Connected");
 

@@ -5,7 +5,7 @@ import { ResultAsync } from "neverthrow";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { IntegrationCard } from "@/components/integration-card";
-import { RepositoryAccessCard } from "@/components/repository-access-card";
+import { GitHubRepositoryAccess } from "@/components/repository-access-card";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { getErrorMessage } from "@/lib/utils";
@@ -78,6 +78,16 @@ function OrganizationConfigPage() {
     }),
     enabled: Boolean(activeOrgId),
   });
+
+  const availableOAuthProviders = useQuery(
+    orpc.organization.getAvailableOAuthProviders.queryOptions()
+  );
+
+  const oauthEnabled = availableOAuthProviders.data ?? {
+    slack: false,
+    atlassian: false,
+    github: false,
+  };
 
   const apiKeyConfigured = useMemo((): Record<ApiKeyProvider, boolean> => {
     const data = apiKeysQuery.data ?? [];
@@ -242,6 +252,7 @@ function OrganizationConfigPage() {
           oauthButtonLabel="Connect Slack"
           oauthConnected={slackConnected}
           oauthDetails={slackDetails}
+          oauthEnabled={oauthEnabled.slack}
           oauthSecondaryAction={
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button
@@ -287,6 +298,7 @@ function OrganizationConfigPage() {
           oauthButtonLabel="Connect Jira"
           oauthConnected={jiraConnected}
           oauthDetails={jiraDetails}
+          oauthEnabled={oauthEnabled.atlassian}
           onApiKeyUpdate={() => apiKeysQuery.refetch()}
           onOAuthConnect={async () =>
             handleConnect("atlassian", setIsJiraConnecting)
@@ -310,6 +322,7 @@ function OrganizationConfigPage() {
           oauthButtonLabel="Connect GitHub"
           oauthConnected={githubConnected}
           oauthDetails={githubDetails}
+          oauthEnabled={oauthEnabled.github}
           onApiKeyUpdate={() => apiKeysQuery.refetch()}
           onOAuthConnect={async () =>
             handleConnect("github", setIsGithubConnecting)
@@ -320,16 +333,14 @@ function OrganizationConfigPage() {
           organizationId={activeOrgId}
           provider="github"
           title="GitHub"
-        />
-
-        {settings.data && (
-          <RepositoryAccessCard
+        >
+          <GitHubRepositoryAccess
             githubConnected={githubConnected || apiKeyConfigured.github}
             onSettingsUpdated={() => settings.refetch()}
             organizationId={activeOrgId}
-            settings={settings.data.settings}
+            settings={settings.data?.settings ?? null}
           />
-        )}
+        </IntegrationCard>
       </div>
     </main>
   );

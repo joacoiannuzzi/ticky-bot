@@ -2,6 +2,7 @@ import { Octokit } from "@octokit/rest";
 import { ORPCError } from "@orpc/server";
 import { WebClient } from "@slack/web-api";
 import { db, schema } from "@ticky-bot/db";
+import { env } from "@ticky-bot/env/server";
 import { decrypt, encrypt } from "@ticky-bot/shared/crypto";
 import { and, eq } from "drizzle-orm";
 import { Version3Client } from "jira.js";
@@ -159,7 +160,7 @@ const apiKeyInputSchema = z.discriminatedUnion("provider", [
   slackApiKeyInputSchema,
 ]);
 
-import { protectedProcedure } from "../index";
+import { protectedProcedure, publicProcedure } from "../index";
 
 const verifyOrgAdmin = async (userId: string, organizationId: string) => {
   const memberRecord = await db.query.member.findFirst({
@@ -294,6 +295,12 @@ const parseJsonStringArray = (value: string | null): string[] => {
 };
 
 export const organizationRouter = {
+  getAvailableOAuthProviders: publicProcedure.handler(() => ({
+    slack: Boolean(env.SLACK_CLIENT_ID && env.SLACK_CLIENT_SECRET),
+    atlassian: Boolean(env.ATLASSIAN_CLIENT_ID && env.ATLASSIAN_CLIENT_SECRET),
+    github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET),
+  })),
+
   linkSlack: protectedProcedure
     .input(
       z.object({
@@ -654,6 +661,12 @@ const getEncryptedApiKeyData = async (
     apiKey: encrypt(apiKey.botToken),
     email: null,
     host: null,
-    metadata: encrypt(JSON.stringify({ teamId, teamName, botUserId })),
+    metadata: encrypt(
+      JSON.stringify({
+        teamId,
+        teamName,
+        botUserId,
+      })
+    ),
   };
 };
