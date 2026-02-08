@@ -2,16 +2,22 @@ import { type DatabaseClient, schema } from "@ticky-bot/db";
 import { decrypt } from "@ticky-bot/shared/crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { Result } from "neverthrow";
+import { z } from "zod";
 import { parseStringArray } from "./parsers";
-import type {
-  OAuthAccountRecord,
-  OAuthProviderId,
-  OAuthTokenUpdate,
-  OrganizationRecord,
-  OrgSettingsRecord,
+import {
+  type ApiKeyConfiguredStatus,
+  type ApiKeyProviderId,
+  type ApiKeyRecord,
+  isApiKeyProviderId,
+  type OAuthAccountRecord,
+  type OAuthProviderId,
+  type OAuthTokenUpdate,
+  type OrganizationRecord,
+  type OrgSettingsRecord,
 } from "./types";
 
-const { account, member, organization, orgSetting } = schema;
+const { account, member, organization, organizationApiKey, orgSetting } =
+  schema;
 
 const rolePriority: Record<string, number> = {
   owner: 0,
@@ -203,11 +209,123 @@ export const createOrganizationStore = (db: DatabaseClient) => {
     await db.update(account).set(updateData).where(eq(account.id, accountId));
   };
 
+  const githubMetadataSchema = z.object({
+    login: z.string(),
+    userId: z.number(),
+  });
+
+  const slackMetadataSchema = z.object({
+    teamId: z.string(),
+    teamName: z.string(),
+    botUserId: z.string(),
+  });
+
+  const parseMetadata = <T>(
+    metadata: string | null,
+    schema: z.ZodType<T>
+  ): T | null => {
+    if (!metadata) {
+      return null;
+    }
+    const decrypted = safeDecryptToken(metadata, decrypt);
+    const parseResult = Result.fromThrowable(
+      () => JSON.parse(decrypted),
+      () => undefined
+    );
+    const jsonResult = parseResult();
+    if (jsonResult.isErr()) {
+      return null;
+    }
+    const validationResult = schema.safeParse(jsonResult.value);
+    return validationResult.success ? validationResult.data : null;
+  };
+
+  const getOrganizationApiKey = async (
+    organizationId: string,
+    provider: ApiKeyProviderId
+  ): Promise<ApiKeyRecord | null> => {
+    const result = await db.query.organizationApiKey.findFirst({
+      where: and(
+        eq(organizationApiKey.organizationId, organizationId),
+        eq(organizationApiKey.provider, provider)
+      ),
+    });
+
+    if (!result?.apiKey) {
+      return null;
+    }
+
+    const decryptedApiKey = safeDecryptToken(result.apiKey, decrypt);
+
+    if (provider === "jira") {
+      if (!(result.email && result.host)) {
+        return null;
+      }
+      return {
+        provider: "jira",
+        host: safeDecryptToken(result.host, decrypt),
+        email: safeDecryptToken(result.email, decrypt),
+        apiKey: decryptedApiKey,
+      };
+    }
+
+    if (provider === "github") {
+      const metadata = parseMetadata(result.metadata, githubMetadataSchema);
+      if (!metadata) {
+        return null;
+      }
+      return {
+        provider: "github",
+        apiKey: decryptedApiKey,
+        email: result.email ? safeDecryptToken(result.email, decrypt) : null,
+        login: metadata.login,
+        userId: metadata.userId,
+      };
+    }
+
+    // slack
+    const metadata = parseMetadata(result.metadata, slackMetadataSchema);
+    if (!metadata) {
+      return null;
+    }
+    return {
+      provider: "slack",
+      botToken: decryptedApiKey,
+      teamId: metadata.teamId,
+      teamName: metadata.teamName,
+      botUserId: metadata.botUserId,
+    };
+  };
+
+  const getOrganizationApiKeysStatus = async (
+    organizationId: string
+  ): Promise<readonly ApiKeyConfiguredStatus[]> => {
+    const results = await db.query.organizationApiKey.findMany({
+      where: eq(organizationApiKey.organizationId, organizationId),
+    });
+
+    return results.flatMap((result): readonly ApiKeyConfiguredStatus[] => {
+      if (!isApiKeyProviderId(result.provider)) {
+        return [];
+      }
+      return [
+        {
+          provider: result.provider,
+          configured: Boolean(result.apiKey),
+          createdAt: result.createdAt,
+          updatedAt: result.updatedAt,
+        },
+      ];
+    });
+  };
+
   return {
     getOrganizationBySlackTeam,
     getOrgSettings,
     getOrganizationOAuthAccount,
     updateOAuthAccountTokens,
+    getOrganizationApiKey,
+    getOrganizationApiKeysStatus,
   };
 };
 

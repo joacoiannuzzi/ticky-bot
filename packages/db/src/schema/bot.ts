@@ -5,6 +5,7 @@ import {
   primaryKey,
   sqliteTable,
   text,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { organization } from "./auth";
 
@@ -52,6 +53,49 @@ export const agentCancellationRelations = relations(
   ({ one }) => ({
     organization: one(organization, {
       fields: [agentCancellation.organizationId],
+      references: [organization.id],
+    }),
+  })
+);
+
+export const organizationApiKey = sqliteTable(
+  "organization_api_key",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(), // "jira" | "github" | "slack"
+    // Provider-specific fields (all encrypted at application level)
+    apiKey: text("api_key"), // GitHub PAT, Slack bot token, Jira API token
+    email: text("email"), // User email (encrypted) - Jira, GitHub
+    host: text("host"), // Jira host URL (encrypted)
+    // Provider-specific metadata (encrypted JSON)
+    // GitHub: { login, userId }
+    // Slack: { teamId, teamName, botUserId }
+    metadata: text("metadata"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("organization_api_key_org_provider_uidx").on(
+      table.organizationId,
+      table.provider
+    ),
+    index("organization_api_key_org_idx").on(table.organizationId),
+  ]
+);
+
+export const organizationApiKeyRelations = relations(
+  organizationApiKey,
+  ({ one }) => ({
+    organization: one(organization, {
+      fields: [organizationApiKey.organizationId],
       references: [organization.id],
     }),
   })

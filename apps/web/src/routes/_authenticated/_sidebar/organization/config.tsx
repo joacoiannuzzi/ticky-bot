@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Github, Link2, Settings, Slack } from "lucide-react";
 import { ResultAsync } from "neverthrow";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ConnectionCard } from "@/components/connection-card";
+import { IntegrationCard } from "@/components/integration-card";
 import { RepositoryAccessCard } from "@/components/repository-access-card";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
@@ -17,6 +17,8 @@ import {
   normalizeAccounts,
 } from "@/utils/config-helpers";
 import { client, orpc } from "@/utils/orpc";
+
+type ApiKeyProvider = "jira" | "github" | "slack";
 
 const withLoadingState = <T,>(
   operation: () => Promise<T>,
@@ -58,13 +60,36 @@ function OrganizationConfigPage() {
   const [isSlackConnecting, setIsSlackConnecting] = useState(false);
   const [isSlackInstalling, setIsSlackInstalling] = useState(false);
   const [isSlackDisconnecting, setIsSlackDisconnecting] = useState(false);
+  const [isSlackOAuthDisconnecting, setIsSlackOAuthDisconnecting] =
+    useState(false);
   const [isJiraConnecting, setIsJiraConnecting] = useState(false);
+  const [isJiraDisconnecting, setIsJiraDisconnecting] = useState(false);
   const [isGithubConnecting, setIsGithubConnecting] = useState(false);
+  const [isGithubDisconnecting, setIsGithubDisconnecting] = useState(false);
 
   const linkedAccounts = useQuery({
     queryKey: ["auth-accounts"],
     queryFn: () => authClient.listAccounts(),
   });
+
+  const apiKeysQuery = useQuery({
+    ...orpc.organization.getApiKeys.queryOptions({
+      input: { organizationId: activeOrgId ?? "" },
+    }),
+    enabled: Boolean(activeOrgId),
+  });
+
+  const apiKeyConfigured = useMemo((): Record<ApiKeyProvider, boolean> => {
+    const data = apiKeysQuery.data ?? [];
+    const findConfigured = (provider: ApiKeyProvider): boolean =>
+      data.find((k) => k.provider === provider)?.configured ?? false;
+
+    return {
+      jira: findConfigured("jira"),
+      github: findConfigured("github"),
+      slack: findConfigured("slack"),
+    };
+  }, [apiKeysQuery.data]);
 
   const handleConnect = async (
     provider: "slack" | "atlassian" | "github",
@@ -83,6 +108,22 @@ function OrganizationConfigPage() {
       setConnecting,
       "Failed to start connection"
     );
+  };
+
+  const handleOAuthDisconnect = async (
+    providerId: "slack" | "atlassian" | "github",
+    setDisconnecting: (value: boolean) => void
+  ) => {
+    const result = await withLoadingState(
+      () => authClient.unlinkAccount({ providerId }),
+      setDisconnecting,
+      "Failed to disconnect account"
+    );
+
+    if (result) {
+      toast.success("Account disconnected successfully");
+      linkedAccounts.refetch();
+    }
   };
 
   const handleSlackInstall = async () => {
@@ -190,17 +231,18 @@ function OrganizationConfigPage() {
       </div>
 
       <div className="grid gap-6">
-        <ConnectionCard
-          buttonIcon={<Slack className="h-4 w-4" />}
-          buttonLabel="Connect Slack"
-          connected={slackConnected}
+        <IntegrationCard
+          apiKeyConfigured={apiKeyConfigured.slack}
           description="Connect your Slack account and install the bot for workspace automation."
-          details={slackDetails}
           icon={<Slack className="h-5 w-5" />}
-          isConnecting={isSlackConnecting}
-          isLoading={linkedAccounts.isLoading}
-          onConnect={async () => handleConnect("slack", setIsSlackConnecting)}
-          secondaryAction={
+          isOAuthConnecting={isSlackConnecting}
+          isOAuthDisconnecting={isSlackOAuthDisconnecting}
+          isOAuthLoading={linkedAccounts.isLoading}
+          oauthButtonIcon={<Slack className="h-4 w-4" />}
+          oauthButtonLabel="Connect Slack"
+          oauthConnected={slackConnected}
+          oauthDetails={slackDetails}
+          oauthSecondaryAction={
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button
                 disabled={isSlackInstalling}
@@ -217,45 +259,72 @@ function OrganizationConfigPage() {
               >
                 <Slack className="h-4 w-4" />
                 <span className="ml-2">
-                  {isSlackDisconnecting
-                    ? "Disconnecting Slack app..."
-                    : "Disconnect Slack app"}
+                  {isSlackDisconnecting ? "Disconnecting..." : "Disconnect App"}
                 </span>
               </Button>
             </div>
           }
+          onApiKeyUpdate={() => apiKeysQuery.refetch()}
+          onOAuthConnect={async () =>
+            handleConnect("slack", setIsSlackConnecting)
+          }
+          onOAuthDisconnect={async () =>
+            handleOAuthDisconnect("slack", setIsSlackOAuthDisconnecting)
+          }
+          organizationId={activeOrgId}
+          provider="slack"
           title="Slack"
         />
-        <ConnectionCard
-          buttonIcon={<Link2 className="h-4 w-4" />}
-          buttonLabel="Connect Jira"
-          connected={jiraConnected}
+
+        <IntegrationCard
+          apiKeyConfigured={apiKeyConfigured.jira}
           description="Connect Jira to create tickets and sync metadata."
-          details={jiraDetails}
           icon={<Link2 className="h-5 w-5" />}
-          isConnecting={isJiraConnecting}
-          isLoading={linkedAccounts.isLoading}
-          onConnect={async () =>
+          isOAuthConnecting={isJiraConnecting}
+          isOAuthDisconnecting={isJiraDisconnecting}
+          isOAuthLoading={linkedAccounts.isLoading}
+          oauthButtonIcon={<Link2 className="h-4 w-4" />}
+          oauthButtonLabel="Connect Jira"
+          oauthConnected={jiraConnected}
+          oauthDetails={jiraDetails}
+          onApiKeyUpdate={() => apiKeysQuery.refetch()}
+          onOAuthConnect={async () =>
             handleConnect("atlassian", setIsJiraConnecting)
           }
+          onOAuthDisconnect={async () =>
+            handleOAuthDisconnect("atlassian", setIsJiraDisconnecting)
+          }
+          organizationId={activeOrgId}
+          provider="jira"
           title="Jira"
         />
-        <ConnectionCard
-          buttonIcon={<Github className="h-4 w-4" />}
-          buttonLabel="Connect GitHub"
-          connected={githubConnected}
+
+        <IntegrationCard
+          apiKeyConfigured={apiKeyConfigured.github}
           description="Connect GitHub to search repositories and link code."
-          details={githubDetails}
           icon={<Github className="h-5 w-5" />}
-          isConnecting={isGithubConnecting}
-          isLoading={linkedAccounts.isLoading}
-          onConnect={async () => handleConnect("github", setIsGithubConnecting)}
+          isOAuthConnecting={isGithubConnecting}
+          isOAuthDisconnecting={isGithubDisconnecting}
+          isOAuthLoading={linkedAccounts.isLoading}
+          oauthButtonIcon={<Github className="h-4 w-4" />}
+          oauthButtonLabel="Connect GitHub"
+          oauthConnected={githubConnected}
+          oauthDetails={githubDetails}
+          onApiKeyUpdate={() => apiKeysQuery.refetch()}
+          onOAuthConnect={async () =>
+            handleConnect("github", setIsGithubConnecting)
+          }
+          onOAuthDisconnect={async () =>
+            handleOAuthDisconnect("github", setIsGithubDisconnecting)
+          }
+          organizationId={activeOrgId}
+          provider="github"
           title="GitHub"
         />
 
         {settings.data && (
           <RepositoryAccessCard
-            githubConnected={githubConnected}
+            githubConnected={githubConnected || apiKeyConfigured.github}
             onSettingsUpdated={() => settings.refetch()}
             organizationId={activeOrgId}
             settings={settings.data.settings}

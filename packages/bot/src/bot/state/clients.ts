@@ -1,4 +1,9 @@
-import type { DatabaseContext, OAuthAccountRecord } from "@bot/db";
+import {
+  type DatabaseContext,
+  isGitHubApiKey,
+  isJiraApiKey,
+  type OAuthAccountRecord,
+} from "@bot/db";
 import { createGitHubClient } from "@bot/github/client";
 import {
   ConfiguredVersion3Client,
@@ -235,21 +240,31 @@ export const createGitHubClientForTeam = (
       return ok(org);
     })
     .andThen((org) =>
+      // Check for organization API key first
       ResultAsync.fromPromise(
-        db.getOrganizationOAuthAccount(org.id, "github"),
-        (error) => createConfigError("Failed to fetch GitHub account", error)
-      )
-    )
-    .andThen((account) => {
-      if (!account) {
-        return err(
-          createConfigError(
-            "GitHub is not configured for this organization. Please connect GitHub via the web dashboard."
-          )
-        );
-      }
-      return ok(createGitHubClient(account.accessToken));
-    });
+        db.getOrganizationApiKey(org.id, "github"),
+        (error) => createConfigError("Failed to fetch GitHub API key", error)
+      ).andThen((apiKey) => {
+        if (apiKey && isGitHubApiKey(apiKey)) {
+          return ok(createGitHubClient(apiKey.apiKey));
+        }
+
+        // Fall back to OAuth account
+        return ResultAsync.fromPromise(
+          db.getOrganizationOAuthAccount(org.id, "github"),
+          (error) => createConfigError("Failed to fetch GitHub account", error)
+        ).andThen((account) => {
+          if (!account) {
+            return err(
+              createConfigError(
+                "GitHub is not configured for this organization. Please connect GitHub or add an API key via the web dashboard."
+              )
+            );
+          }
+          return ok(createGitHubClient(account.accessToken));
+        });
+      })
+    );
 };
 
 export interface JiraClientResult {
@@ -323,39 +338,53 @@ export const createJiraClientForTeam = (
       return ok(org);
     })
     .andThen((org) =>
+      // Check for organization API key first
       ResultAsync.fromPromise(
-        db.getOrganizationOAuthAccount(org.id, "atlassian"),
-        (error) => createConfigError("Failed to fetch Jira account", error)
-      )
-    )
-    .andThen((account) => {
-      if (!account) {
-        return err(
-          createConfigError(
-            "Jira is not configured for this organization. Please connect Jira via the web dashboard."
-          )
-        );
-      }
+        db.getOrganizationApiKey(org.id, "jira"),
+        (error) => createConfigError("Failed to fetch Jira API key", error)
+      ).andThen((apiKey) => {
+        if (apiKey && isJiraApiKey(apiKey)) {
+          return ok({
+            client: createJiraClient(apiKey.host, apiKey.email, apiKey.apiKey),
+            siteUrl: apiKey.host,
+          });
+        }
 
-      // Refresh token if needed
-      const refreshedAccountResult = shouldRefreshToken(
-        account,
-        options.forceRefresh ?? false
-      )
-        ? refreshAtlassianToken(account, db)
-        : ResultAsync.fromSafePromise(Promise.resolve(account));
+        // Fall back to OAuth account
+        return ResultAsync.fromPromise(
+          db.getOrganizationOAuthAccount(org.id, "atlassian"),
+          (error) => createConfigError("Failed to fetch Jira account", error)
+        )
+          .andThen((account) => {
+            if (!account) {
+              return err(
+                createConfigError(
+                  "Jira is not configured for this organization. Please connect Jira or add an API key via the web dashboard."
+                )
+              );
+            }
 
-      return refreshedAccountResult;
-    })
-    .andThen((refreshedAccount) =>
-      fetchAtlassianSiteInfo(refreshedAccount.accessToken).map(
-        ({ resourceId, siteUrl }) => ({
-          client: createJiraOAuthClient(
-            resourceId,
-            refreshedAccount.accessToken
-          ),
-          siteUrl,
-        })
-      )
+            // Refresh token if needed
+            const refreshedAccountResult = shouldRefreshToken(
+              account,
+              options.forceRefresh ?? false
+            )
+              ? refreshAtlassianToken(account, db)
+              : ResultAsync.fromSafePromise(Promise.resolve(account));
+
+            return refreshedAccountResult;
+          })
+          .andThen((refreshedAccount) =>
+            fetchAtlassianSiteInfo(refreshedAccount.accessToken).map(
+              ({ resourceId, siteUrl }) => ({
+                client: createJiraOAuthClient(
+                  resourceId,
+                  refreshedAccount.accessToken
+                ),
+                siteUrl,
+              })
+            )
+          );
+      })
     );
 };

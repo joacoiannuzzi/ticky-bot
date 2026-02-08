@@ -13,6 +13,8 @@ export const createDatabaseContext = (): DatabaseContext => {
     getOrgSettings,
     getOrganizationOAuthAccount,
     updateOAuthAccountTokens,
+    getOrganizationApiKey,
+    getOrganizationApiKeysStatus,
   } = createOrganizationStore(db);
   const { isAgentCancelled, markAgentCancelled, clearAgentCancellation } =
     createAgentCancellationStore(db);
@@ -22,6 +24,8 @@ export const createDatabaseContext = (): DatabaseContext => {
     getOrgSettings,
     getOrganizationOAuthAccount,
     updateOAuthAccountTokens,
+    getOrganizationApiKey,
+    getOrganizationApiKeysStatus,
     isAgentCancelled,
     markAgentCancelled,
     clearAgentCancellation,
@@ -29,10 +33,22 @@ export const createDatabaseContext = (): DatabaseContext => {
 };
 
 export type {
+  ApiKeyConfiguredStatus,
+  ApiKeyProviderId,
+  ApiKeyRecord,
   DatabaseContext,
+  GitHubApiKeyRecord,
+  JiraApiKeyRecord,
   OAuthAccountRecord,
   OAuthProviderId,
   OAuthTokenUpdate,
   OrganizationRecord,
   OrgSettingsRecord,
+  SlackApiKeyRecord,
+} from "./types";
+export {
+  isApiKeyProviderId,
+  isGitHubApiKey,
+  isJiraApiKey,
+  isSlackApiKey,
 } from "./types";

@@ -4,7 +4,7 @@
  */
 
 import { createAIClient } from "@bot/ai/client";
-import type { DatabaseContext } from "@bot/db";
+import { type DatabaseContext, isSlackApiKey } from "@bot/db";
 import { createSlackApp, stopSlackApp } from "@bot/slack/app";
 import type { BotConfig } from "@bot/types";
 import type { AppError } from "@bot/utils/errors";
@@ -52,6 +52,17 @@ export const createBot = (
       if (!org) {
         return null;
       }
+
+      // Check for API key first
+      const apiKey = await db.getOrganizationApiKey(org.id, "slack");
+      if (apiKey && isSlackApiKey(apiKey)) {
+        return {
+          botToken: apiKey.botToken,
+          botUserId: null,
+        };
+      }
+
+      // Fall back to installed bot token
       return {
         botToken: org.slackBotToken,
         botUserId: org.slackBotUserId,

@@ -18,13 +18,16 @@
     "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
     "@orpc/zod": "catalog:",
+    "@slack/web-api": "^7.13.0",
     "@ticky-bot/auth": "workspace:*",
     "@ticky-bot/db": "workspace:*",
     "@ticky-bot/env": "workspace:*",
     "@ticky-bot/shared": "workspace:*",
     "dotenv": "catalog:",
     "drizzle-orm": "catalog:",
+    "jira.js": "^5.3.0",
     "neverthrow": "catalog:",
+    "ts-pattern": "^5.9.0",
     "zod": "catalog:"
   },
   "devDependencies": {

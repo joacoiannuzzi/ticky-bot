@@ -25,6 +25,58 @@ export interface OrgSettingsRecord {
 
 export type OAuthProviderId = "github" | "atlassian" | "slack";
 
+export type ApiKeyProviderId = "github" | "jira" | "slack";
+
+export interface JiraApiKeyRecord {
+  provider: "jira";
+  host: string;
+  email: string;
+  apiKey: string;
+}
+
+export interface GitHubApiKeyRecord {
+  provider: "github";
+  apiKey: string;
+  email: string | null;
+  login: string;
+  userId: number;
+}
+
+export interface SlackApiKeyRecord {
+  provider: "slack";
+  botToken: string;
+  teamId: string;
+  teamName: string;
+  botUserId: string;
+}
+
+export type ApiKeyRecord =
+  | JiraApiKeyRecord
+  | GitHubApiKeyRecord
+  | SlackApiKeyRecord;
+
+export const isJiraApiKey = (
+  record: ApiKeyRecord
+): record is JiraApiKeyRecord => record.provider === "jira";
+
+export const isGitHubApiKey = (
+  record: ApiKeyRecord
+): record is GitHubApiKeyRecord => record.provider === "github";
+
+export const isSlackApiKey = (
+  record: ApiKeyRecord
+): record is SlackApiKeyRecord => record.provider === "slack";
+
+export const isApiKeyProviderId = (value: string): value is ApiKeyProviderId =>
+  value === "jira" || value === "github" || value === "slack";
+
+export interface ApiKeyConfiguredStatus {
+  provider: ApiKeyProviderId;
+  configured: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface OAuthAccountRecord {
   id: string;
   userId: string;
@@ -73,4 +125,11 @@ export interface DatabaseContext {
     threadTs: string,
     channelId: string
   ) => Promise<void>;
+  getOrganizationApiKey: (
+    organizationId: string,
+    provider: ApiKeyProviderId
+  ) => Promise<ApiKeyRecord | null>;
+  getOrganizationApiKeysStatus: (
+    organizationId: string
+  ) => Promise<readonly ApiKeyConfiguredStatus[]>;
 }
