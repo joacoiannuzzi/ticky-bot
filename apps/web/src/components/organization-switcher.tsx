@@ -13,7 +13,6 @@ export function OrganizationSwitcher() {
         <BetterAuthOrganizationSwitcher
           align="start"
           className="w-full"
-          // hidePersonal
           hidePersonal
           size={open ? "default" : "icon"}
           variant="ghost"
