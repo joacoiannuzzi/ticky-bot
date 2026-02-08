@@ -10,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { getErrorMessage } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
 import { MultiSelectSection } from "./multi-select-section";
 
@@ -24,6 +25,22 @@ export interface RepositoryAccessCardProps {
   settings: RepositorySettings | null;
   onSettingsUpdated: () => void;
 }
+
+const getSelectLabel = (
+  connected: boolean,
+  count: number,
+  entityLabel: string
+): string => {
+  if (!connected) {
+    return `Connect GitHub to load ${entityLabel}`;
+  }
+
+  if (count > 0) {
+    return `${count} ${entityLabel} selected`;
+  }
+
+  return `Select ${entityLabel}`;
+};
 
 export function RepositoryAccessCard({
   organizationId,
@@ -50,9 +67,7 @@ export function RepositoryAccessCard({
       },
       onError: (error) => {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : "Failed to update repository access"
+          getErrorMessage(error, "Failed to update repository access")
         );
       },
     })
@@ -98,29 +113,24 @@ export function RepositoryAccessCard({
 
   const orgOptions = Array.from(
     new Set([...(githubOrgsQuery.data ?? []), ...allowedOrgs])
-  ).sort((a, b) => a.localeCompare(b));
+  ).toSorted((a, b) => a.localeCompare(b));
   const repoOptions = Array.from(
     new Set([...(githubReposQuery.data ?? []), ...allowedRepos])
-  ).sort((a, b) => a.localeCompare(b));
+  ).toSorted((a, b) => a.localeCompare(b));
 
-  let orgSelectLabel = "Connect GitHub to load organizations";
-  if (githubConnected) {
-    orgSelectLabel =
-      allowedOrgs.length > 0
-        ? `${allowedOrgs.length} organizations selected`
-        : "Select organizations";
-  }
+  const orgSelectLabel = getSelectLabel(
+    githubConnected,
+    allowedOrgs.length,
+    "organizations"
+  );
+  const repoSelectLabel = getSelectLabel(
+    githubConnected,
+    allowedRepos.length,
+    "repositories"
+  );
 
-  let repoSelectLabel = "Connect GitHub to load repositories";
-  if (githubConnected) {
-    repoSelectLabel =
-      allowedRepos.length > 0
-        ? `${allowedRepos.length} repositories selected`
-        : "Select repositories";
-  }
-
-  const sortValues = (values: string[]) =>
-    [...values].sort((a, b) => a.localeCompare(b));
+  const sortValues = (values: readonly string[]) =>
+    values.toSorted((a, b) => a.localeCompare(b));
 
   const hasRepositoryChanges =
     JSON.stringify(sortValues(allowedOrgs)) !==

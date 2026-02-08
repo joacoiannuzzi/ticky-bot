@@ -13,17 +13,18 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
+    "@octokit/rest": "catalog:",
     "@orpc/client": "catalog:",
     "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
     "@orpc/zod": "catalog:",
-    "@octokit/rest": "catalog:",
     "@ticky-bot/auth": "workspace:*",
     "@ticky-bot/db": "workspace:*",
     "@ticky-bot/env": "workspace:*",
     "@ticky-bot/shared": "workspace:*",
     "dotenv": "catalog:",
     "drizzle-orm": "catalog:",
+    "neverthrow": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

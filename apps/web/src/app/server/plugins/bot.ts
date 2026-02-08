@@ -1,4 +1,5 @@
 import { initBot } from "@ticky-bot/bot";
+import { ResultAsync } from "neverthrow";
 import { definePlugin } from "nitro";
 
 export default definePlugin(async (nitroApp) => {
@@ -14,11 +15,16 @@ export default definePlugin(async (nitroApp) => {
       return;
     }
 
-    try {
-      await bot.stop();
-      console.log("✅ Bot stopped gracefully");
-    } catch (error) {
-      console.error("❌ Error during shutdown:", error);
+    const stopResult = await ResultAsync.fromPromise(
+      bot.stop(),
+      (error) => error
+    );
+
+    if (stopResult.isErr()) {
+      console.error("❌ Error during shutdown:", stopResult.error);
+      return;
     }
+
+    console.log("✅ Bot stopped gracefully");
   });
 });

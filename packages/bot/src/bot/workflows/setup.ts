@@ -2,7 +2,7 @@
  * Setup workflow - redirects users to web dashboard for configuration
  */
 
-import type { BotState } from "@bot/bot/state";
+import type { BotContext } from "@bot/bot/state";
 import type { AppError } from "@bot/utils/errors";
 import { createSlackError } from "@bot/utils/errors";
 import type { SlackCommandMiddlewareArgs } from "@slack/bolt";
@@ -10,7 +10,7 @@ import type { Block, KnownBlock } from "@slack/types";
 import { ResultAsync } from "neverthrow";
 
 export function handleSetupCommand(
-  bot: BotState,
+  bot: BotContext,
   args: SlackCommandMiddlewareArgs
 ): ResultAsync<void, AppError> {
   return ResultAsync.fromPromise(

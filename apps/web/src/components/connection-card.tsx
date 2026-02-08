@@ -24,6 +24,21 @@ export interface ConnectionCardProps {
   secondaryAction?: ReactNode;
 }
 
+const getConnectionStatusText = (
+  isLoading: boolean,
+  connected: boolean
+): string => {
+  if (isLoading) {
+    return "Checking connection";
+  }
+
+  if (connected) {
+    return "Connected";
+  }
+
+  return "Not connected";
+};
+
 export function ConnectionCard({
   title,
   description,
@@ -37,12 +52,7 @@ export function ConnectionCard({
   onConnect,
   secondaryAction,
 }: ConnectionCardProps) {
-  let statusText = "Not connected";
-  if (isLoading) {
-    statusText = "Checking connection";
-  } else if (connected) {
-    statusText = "Connected";
-  }
+  const statusText = getConnectionStatusText(isLoading, connected);
 
   return (
     <Card>

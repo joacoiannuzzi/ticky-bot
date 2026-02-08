@@ -1,8 +1,8 @@
 import { updateStatusMessage } from "@bot/slack/messages";
 import { stopClockReactionInterval } from "@bot/slack/reactions";
 import type { WebClient } from "@slack/web-api";
-import { cancelAgent } from "../agent-tracker";
-import type { BotState } from "../state";
+import { z } from "zod";
+import type { BotContext } from "../state";
 
 interface CancelActionArgs {
   ack: () => Promise<void>;
@@ -10,81 +10,56 @@ interface CancelActionArgs {
   client: WebClient;
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+// Zod schema for Slack action body
+const slackActionBodySchema = z.object({
+  actions: z
+    .array(
+      z.object({
+        value: z.string().optional(),
+      })
+    )
+    .min(1),
+  channel: z.object({
+    id: z.string(),
+  }),
+  team: z.object({
+    id: z.string(),
+  }),
+  message: z
+    .object({
+      ts: z.string(),
+    })
+    .optional(),
+});
 
-const getActionValue = (body: unknown): string | undefined => {
-  if (!isObject(body)) {
-    return undefined;
-  }
-  const actions = body.actions;
-  if (!Array.isArray(actions) || actions.length === 0) {
-    return undefined;
-  }
-  const firstAction: unknown = actions[0];
-  if (!isObject(firstAction)) {
-    return undefined;
-  }
-  return typeof firstAction.value === "string" ? firstAction.value : undefined;
-};
+type SlackActionBody = z.infer<typeof slackActionBodySchema>;
 
-const getChannelId = (body: unknown): string | undefined => {
-  if (!isObject(body)) {
-    return undefined;
-  }
-  const channel = body.channel;
-  if (!isObject(channel)) {
-    return undefined;
-  }
-  return typeof channel.id === "string" ? channel.id : undefined;
-};
-
-const getActionTeamId = (body: unknown): string | undefined => {
-  if (!isObject(body)) {
-    return undefined;
-  }
-  const team = body.team;
-  if (!isObject(team)) {
-    return undefined;
-  }
-  return typeof team.id === "string" ? team.id : undefined;
-};
-
-const getMessageTs = (body: unknown): string | undefined => {
-  if (!isObject(body)) {
-    return undefined;
-  }
-  const message = body.message;
-  if (!isObject(message)) {
-    return undefined;
-  }
-  return typeof message.ts === "string" ? message.ts : undefined;
+const parseActionBody = (body: unknown): SlackActionBody | null => {
+  const result = slackActionBodySchema.safeParse(body);
+  return result.success ? result.data : null;
 };
 
 export const handleCancelAgent = async (
-  bot: BotState,
+  bot: BotContext,
   args: CancelActionArgs
 ): Promise<void> => {
   const { ack, body, client } = args;
   await ack();
 
-  const threadTs = getActionValue(body);
+  const parsed = parseActionBody(body);
+  if (!parsed) {
+    console.error("Cancel action has invalid body structure");
+    return;
+  }
+
+  const threadTs = parsed.actions[0]?.value;
   if (!threadTs) {
     console.error("Cancel action missing thread timestamp");
     return;
   }
 
-  const channel = getChannelId(body);
-  if (!channel) {
-    console.error("Cancel action missing channel id");
-    return;
-  }
-
-  const teamId = getActionTeamId(body);
-  if (!teamId) {
-    console.error("Cancel action missing team id");
-    return;
-  }
+  const channel = parsed.channel.id;
+  const teamId = parsed.team.id;
 
   const org = await bot.db.getOrganizationBySlackTeam(teamId);
 
@@ -103,7 +78,7 @@ export const handleCancelAgent = async (
     await bot.db.markAgentCancelled(org.id, threadTs, channel);
   }
 
-  const wasCancelled = cancelAgent(threadTs);
+  const wasCancelled = bot.runtime.cancelAgent(threadTs);
 
   if (wasCancelled) {
     console.log(`🛑 Agent cancelled for thread ${threadTs}`);
@@ -111,7 +86,7 @@ export const handleCancelAgent = async (
     console.log(`No running agent found for thread ${threadTs}`);
   }
 
-  const messageTs = getMessageTs(body);
+  const messageTs = parsed.message?.ts;
   if (!messageTs) {
     return;
   }
@@ -126,7 +101,13 @@ export const handleCancelAgent = async (
     console.error("Failed to update cancelled status:", updateResult.error);
   }
 
-  await stopClockReactionInterval(client, channel, messageTs, {
-    removeAll: true,
-  });
+  await stopClockReactionInterval(
+    bot.runtime.reactions,
+    client,
+    channel,
+    messageTs,
+    {
+      removeAll: true,
+    }
+  );
 };

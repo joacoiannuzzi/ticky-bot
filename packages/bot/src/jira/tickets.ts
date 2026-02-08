@@ -1,5 +1,4 @@
 import { validateAdf } from "@bot/jira/adf-validator";
-import { hasJiraErrorMessages, isJiraApiError } from "@bot/jira/types";
 import type { JiraIssue, JiraTicket } from "@bot/types";
 import {
   type AppError,
@@ -8,7 +7,8 @@ import {
 } from "@bot/utils/errors";
 import type { Version3Client } from "jira.js";
 import type { CreateIssue } from "jira.js/version3/parameters/index";
-import { ok, ResultAsync } from "neverthrow";
+import { ok, Result, ResultAsync } from "neverthrow";
+import { z } from "zod";
 import { buildDescription } from "./adf";
 import { jiraCreateIssueResponseSchema } from "./schemas";
 
@@ -20,131 +20,139 @@ const sanitizeLabels = (labels: string[]): string[] =>
       .toLowerCase()
   );
 
-interface AxiosErrorLike {
-  response?: { data?: unknown; status?: number; statusText?: string };
-}
+// Zod schemas for error parsing
+const jiraErrorDataSchema = z.object({
+  message: z.string().optional(),
+  errorMessages: z.array(z.string()).optional(),
+  errors: z.record(z.string(), z.string()).optional(),
+});
 
-const hasKey = <T extends string>(
-  value: object,
-  key: T
-): value is Record<T, unknown> => key in value;
+const axiosResponseSchema = z.object({
+  data: z.unknown().optional(),
+  status: z.number().optional(),
+  statusText: z.string().optional(),
+});
 
-const isAxiosErrorLike = (value: unknown): value is AxiosErrorLike => {
-  if (typeof value !== "object" || value === null) {
-    return false;
+const axiosErrorSchema = z.object({
+  response: axiosResponseSchema.optional(),
+});
+
+const errorWithAxiosCauseSchema = z.object({
+  cause: axiosErrorSchema,
+});
+
+const jiraApiErrorSchema = z.object({
+  response: z
+    .object({
+      status: z.number(),
+      statusText: z.string(),
+      data: jiraErrorDataSchema.optional(),
+    })
+    .optional(),
+  message: z.string(),
+  name: z.string(),
+});
+
+type JiraErrorData = z.infer<typeof jiraErrorDataSchema>;
+
+const formatJiraErrorData = (errorData: JiraErrorData): string | null => {
+  if (errorData.errorMessages && errorData.errorMessages.length > 0) {
+    return errorData.errorMessages.join(", ");
   }
 
-  if (!hasKey(value, "response")) {
-    return true;
-  }
-
-  const response = value.response;
-  return (
-    response === undefined ||
-    (typeof response === "object" && response !== null)
-  );
-};
-
-const extractJiraErrorMessage = (errorData: unknown): string | null => {
-  if (!hasJiraErrorMessages(errorData)) {
-    return null;
-  }
-
-  const jiraError = errorData;
-  if (jiraError.errorMessages && jiraError.errorMessages.length > 0) {
-    return jiraError.errorMessages.join(", ");
-  }
-  if (jiraError.errors) {
-    return JSON.stringify(jiraError.errors);
+  if (errorData.errors && Object.keys(errorData.errors).length > 0) {
+    const stringifyResult = Result.fromThrowable(
+      () => JSON.stringify(errorData.errors),
+      () => null
+    )();
+    return stringifyResult.unwrapOr(null);
   }
 
   return null;
 };
 
+const tryStringifyErrorData = (data: unknown): string | null => {
+  const stringifyResult = Result.fromThrowable(
+    () => JSON.stringify(data),
+    () => null
+  )();
+
+  const stringified = stringifyResult.unwrapOr(null);
+  return stringified && stringified.length < 2000 ? stringified : null;
+};
+
+const extractMessageFromErrorData = (data: unknown): string | null => {
+  const parsed = jiraErrorDataSchema.safeParse(data);
+  if (parsed.success) {
+    const message = formatJiraErrorData(parsed.data);
+    if (message) {
+      return message;
+    }
+  }
+
+  return tryStringifyErrorData(data);
+};
+
 const extractErrorFromAxiosCause = (error: unknown): string | null => {
-  if (
-    typeof error !== "object" ||
-    error === null ||
-    !hasKey(error, "cause") ||
-    typeof error.cause !== "object" ||
-    error.cause === null
-  ) {
+  const parsed = errorWithAxiosCauseSchema.safeParse(error);
+  if (!parsed.success) {
     return null;
   }
 
-  const axiosError = isAxiosErrorLike(error.cause) ? error.cause : null;
-  if (!axiosError) {
-    return null;
-  }
-
-  const errorData = axiosError.response?.data;
+  const { cause } = parsed.data;
+  const response = cause.response;
 
   console.error("Jira API Error (from axios):", {
-    status: axiosError.response?.status,
-    statusText: axiosError.response?.statusText,
-    data: errorData,
+    status: response?.status,
+    statusText: response?.statusText,
+    data: response?.data,
   });
 
-  if (!errorData) {
+  if (!response?.data) {
     return null;
   }
 
   console.error(
     "Full Jira error response:",
-    JSON.stringify(errorData, null, 2)
+    JSON.stringify(response.data, null, 2)
   );
 
-  const extractedMessage = extractJiraErrorMessage(errorData);
-  if (extractedMessage) {
-    return extractedMessage;
-  }
-
-  if (typeof errorData === "object") {
-    try {
-      const errorStr = JSON.stringify(errorData);
-      if (errorStr.length < 2000) {
-        return errorStr;
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  return null;
+  return extractMessageFromErrorData(response.data);
 };
 
 const extractJiraErrorDetails = (error: unknown): string => {
-  const axiosError = extractErrorFromAxiosCause(error);
-  if (axiosError) {
-    return axiosError;
+  const axiosMessage = extractErrorFromAxiosCause(error);
+  if (axiosMessage) {
+    return axiosMessage;
   }
 
-  if (!isJiraApiError(error)) {
+  const parsed = jiraApiErrorSchema.safeParse(error);
+  if (!parsed.success) {
     return getErrorMessage(error);
   }
 
-  const errorData = error.response?.data;
+  const jiraError = parsed.data;
   console.error("Jira API Error Details:", {
-    message: error.message,
-    name: error.name,
-    status: error.response?.status,
-    statusText: error.response?.statusText,
-    data: errorData,
+    message: jiraError.message,
+    name: jiraError.name,
+    status: jiraError.response?.status,
+    statusText: jiraError.response?.statusText,
+    data: jiraError.response?.data,
   });
 
-  if (errorData) {
+  if (jiraError.response?.data) {
     console.error(
       "Full Jira error response:",
-      JSON.stringify(errorData, null, 2)
+      JSON.stringify(jiraError.response.data, null, 2)
     );
 
-    const extractedMessage = extractJiraErrorMessage(errorData);
-    if (extractedMessage) {
-      return extractedMessage;
+    const message = formatJiraErrorData(jiraError.response.data);
+    if (message) {
+      return message;
     }
   }
 
-  return error.message;
+  return jiraError.message;
 };
 
 export const createTicket = (
@@ -203,10 +211,18 @@ export const createTicket = (
     (error) => {
       console.error("Jira API Error - Full Error Object:", error);
       const errorDetails = extractJiraErrorDetails(error);
+      const parsed = jiraApiErrorSchema.safeParse(error);
+      const response = parsed.success ? parsed.data.response : undefined;
+      const errors = response?.data?.errorMessages;
       return createJiraError(
         `Failed to create Jira ticket: ${errorDetails}`,
         error,
-        isJiraApiError(error) ? { response: error.response?.data } : undefined
+        response
+          ? {
+              statusCode: response.status,
+              ...(errors ? { errors } : {}),
+            }
+          : undefined
       );
     }
   ).andThen((issueResponse) => {

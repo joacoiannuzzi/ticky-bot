@@ -3,6 +3,7 @@
  * Handles adding and removing reactions
  */
 
+import type { ReactionTracker } from "@bot/bot/state/runtime.mutable";
 import { getErrorMessage } from "@bot/utils/errors";
 import type { WebClient } from "@slack/web-api";
 import { ResultAsync } from "neverthrow";
@@ -73,13 +74,6 @@ const clockEmojis = [
 
 const clockEmojiSet = new Set<string>(clockEmojis);
 
-const statusReactionIntervals = new Map<
-  string,
-  ReturnType<typeof setInterval>
->();
-const statusReactionTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
-const statusReactionIndex = new Map<string, number>();
-
 const buildReactionKey = (channel: string, timestamp: string): string =>
   `${channel}:${timestamp}`;
 
@@ -104,19 +98,20 @@ const removeClockReactions = async (
 };
 
 export const startClockReactionInterval = (
+  tracker: ReactionTracker,
   client: WebClient,
   channel: string,
   timestamp: string
 ): Promise<void> => {
   const key = buildReactionKey(channel, timestamp);
-  if (statusReactionIntervals.has(key) || statusReactionTimeouts.has(key)) {
+  if (tracker.hasReaction(key)) {
     return Promise.resolve();
   }
 
   const tick = async (): Promise<void> => {
-    const currentIndex = statusReactionIndex.get(key) ?? 0;
+    const currentIndex = tracker.getIndex(key) ?? 0;
     const nextEmoji = getClockEmoji(currentIndex);
-    statusReactionIndex.set(key, currentIndex + 1);
+    tracker.setIndex(key, currentIndex + 1);
     await addReaction(client, channel, timestamp, nextEmoji);
   };
 
@@ -131,16 +126,17 @@ export const startClockReactionInterval = (
       });
     }, 30_000);
 
-    statusReactionIntervals.set(key, intervalId);
-    statusReactionTimeouts.delete(key);
+    tracker.setInterval(key, intervalId);
+    tracker.deleteTimeout(key);
   }, 30_000);
 
-  statusReactionTimeouts.set(key, timeoutId);
+  tracker.setTimeout(key, timeoutId);
 
   return Promise.resolve();
 };
 
 export const stopClockReactionInterval = async (
+  tracker: ReactionTracker,
   client: WebClient,
   channel: string,
   timestamp: string,
@@ -151,23 +147,23 @@ export const stopClockReactionInterval = async (
   }
 ): Promise<void> => {
   const key = buildReactionKey(channel, timestamp);
-  const intervalId = statusReactionIntervals.get(key);
+  const intervalId = tracker.getInterval(key);
   if (intervalId) {
     clearInterval(intervalId);
-    statusReactionIntervals.delete(key);
+    tracker.deleteInterval(key);
   }
 
-  const timeoutId = statusReactionTimeouts.get(key);
+  const timeoutId = tracker.getTimeout(key);
   if (timeoutId) {
     clearTimeout(timeoutId);
-    statusReactionTimeouts.delete(key);
+    tracker.deleteTimeout(key);
   }
 
   if (!(intervalId || timeoutId)) {
     return;
   }
 
-  statusReactionIndex.delete(key);
+  tracker.deleteIndex(key);
   if (options.removeAll ?? false) {
     await removeClockReactions(client, channel, timestamp);
   }

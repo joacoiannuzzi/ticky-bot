@@ -8,6 +8,13 @@ import type { AppError } from "@bot/utils/errors";
 import { createGitHubError } from "@bot/utils/errors";
 import type { Octokit } from "@octokit/rest";
 import { ResultAsync } from "neverthrow";
+import { z } from "zod";
+
+// Zod schema for GitHub file content in search results
+const githubFileContentSchema = z.object({
+  content: z.string(),
+  size: z.number(),
+});
 
 /**
  * Build repository query part
@@ -60,7 +67,7 @@ export function semanticSearch(
       q: searchQuery,
       per_page: Math.min(maxResults, 100),
     }),
-    (error) => createGitHubError("GitHub search failed", error, { searchQuery })
+    (error) => createGitHubError(`GitHub search failed: ${searchQuery}`, error)
   ).andThen((response) => {
     console.log(
       `   GitHub API returned ${response.data.total_count} results for: "${searchQuery}"`
@@ -75,31 +82,29 @@ export function semanticSearch(
           ...(branch !== undefined && { ref: branch }),
         }),
         (error) =>
-          createGitHubError("Failed to fetch file content", error, {
-            path: item.path,
-          })
+          createGitHubError(`Failed to fetch file content: ${item.path}`, error)
       )
         .map((fileContent) => {
-          if (
-            !Array.isArray(fileContent.data) &&
-            "content" in fileContent.data &&
-            fileContent.data.content &&
-            typeof fileContent.data.size === "number"
-          ) {
-            const content = Buffer.from(
-              fileContent.data.content,
-              "base64"
-            ).toString("utf-8");
-            const result: SearchResult = {
-              path: item.path,
-              content,
-              size: fileContent.data.size,
-              url: typeof item.html_url === "string" ? item.html_url : "",
-              ...(typeof item.sha === "string" && { sha: item.sha }),
-            };
-            return result;
+          if (Array.isArray(fileContent.data)) {
+            return null;
           }
-          return null;
+
+          const parsed = githubFileContentSchema.safeParse(fileContent.data);
+          if (!parsed.success) {
+            return null;
+          }
+
+          const content = Buffer.from(parsed.data.content, "base64").toString(
+            "utf-8"
+          );
+          const result: SearchResult = {
+            path: item.path,
+            content,
+            size: parsed.data.size,
+            url: typeof item.html_url === "string" ? item.html_url : "",
+            ...(typeof item.sha === "string" && { sha: item.sha }),
+          };
+          return result;
         })
         .orElse((error) => {
           console.error(`Error fetching ${item.path}:`, error);

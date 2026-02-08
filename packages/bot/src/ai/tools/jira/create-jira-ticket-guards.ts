@@ -1,19 +1,37 @@
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+import { z } from "zod";
+
+// Schemas for different error shapes
+const errorWithStatusSchema = z.object({
+  status: z.number(),
+});
+
+const errorWithResponseSchema = z.object({
+  response: z.object({
+    status: z.number(),
+  }),
+});
+
+const errorWithCauseSchema = z.object({
+  cause: z.unknown(),
+});
 
 const getStatusCode = (error: unknown): number | null => {
-  if (isRecord(error)) {
-    if ("cause" in error) {
-      return getStatusCode(error.cause);
-    }
+  // Check for direct status
+  const directStatus = errorWithStatusSchema.safeParse(error);
+  if (directStatus.success) {
+    return directStatus.data.status;
+  }
 
-    if (typeof error.status === "number") {
-      return error.status;
-    }
+  // Check for response.status
+  const responseStatus = errorWithResponseSchema.safeParse(error);
+  if (responseStatus.success) {
+    return responseStatus.data.response.status;
+  }
 
-    if (isRecord(error.response) && typeof error.response.status === "number") {
-      return error.response.status;
-    }
+  // Check for cause (recursive)
+  const withCause = errorWithCauseSchema.safeParse(error);
+  if (withCause.success) {
+    return getStatusCode(withCause.data.cause);
   }
 
   return null;

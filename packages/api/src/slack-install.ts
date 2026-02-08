@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { db, schema } from "@ticky-bot/db";
 import { env } from "@ticky-bot/env/server";
 import { and, eq } from "drizzle-orm";
+import z from "zod";
 
 const { member, organization } = schema;
 
@@ -13,6 +14,17 @@ export interface SlackInstallState {
   userId: string;
   issuedAt: number;
 }
+
+const slackInstallStateSchema = z.object({
+  organizationId: z.string(),
+  userId: z.string(),
+  issuedAt: z.number(),
+});
+
+const slackInstallStateJsonSchema = z
+  .string()
+  .transform((value) => JSON.parse(value))
+  .pipe(slackInstallStateSchema);
 
 const encodeBase64Url = (value: string) =>
   Buffer.from(value).toString("base64url");
@@ -29,9 +41,9 @@ export const createSlackInstallState = (payload: SlackInstallState): string => {
 };
 
 export const verifySlackInstallState = (
-  state: string
+  encodedState: string
 ): SlackInstallState | null => {
-  const [encoded, signature] = state.split(".");
+  const [encoded, signature] = encodedState.split(".");
   if (!(encoded && signature)) {
     return null;
   }
@@ -52,19 +64,17 @@ export const verifySlackInstallState = (
     return null;
   }
 
-  const parsed = JSON.parse(body) as SlackInstallState;
-  if (
-    !(parsed.organizationId && parsed.userId) ||
-    typeof parsed.issuedAt !== "number"
-  ) {
+  const parsed = slackInstallStateJsonSchema.safeParse(body);
+  if (!parsed.success) {
     return null;
   }
 
-  if (Date.now() - parsed.issuedAt > stateMaxAgeMs) {
+  const installState = parsed.data;
+  if (Date.now() - installState.issuedAt > stateMaxAgeMs) {
     return null;
   }
 
-  return parsed;
+  return installState;
 };
 
 export const verifyOrganizationAdmin = async (

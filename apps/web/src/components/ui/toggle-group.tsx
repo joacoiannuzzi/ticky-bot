@@ -4,6 +4,9 @@ import * as React from "react";
 import { toggleVariants } from "@/components/ui/toggle";
 import { cn } from "@/lib/utils";
 
+type CssVariables = React.CSSProperties &
+  Record<`--${string}`, number | string>;
+
 const ToggleGroupContext = React.createContext<
   VariantProps<typeof toggleVariants> & {
     spacing?: number;
@@ -29,6 +32,10 @@ function ToggleGroup({
     spacing?: number;
     orientation?: "horizontal" | "vertical";
   }) {
+  const rootStyle: CssVariables = {
+    "--gap": spacing,
+  };
+
   return (
     <ToggleGroupPrimitive.Root
       className={cn(
@@ -40,7 +47,7 @@ function ToggleGroup({
       data-slot="toggle-group"
       data-spacing={spacing}
       data-variant={variant}
-      style={{ "--gap": spacing } as React.CSSProperties}
+      style={rootStyle}
       {...props}
     >
       <ToggleGroupContext.Provider

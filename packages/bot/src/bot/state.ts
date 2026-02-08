@@ -1,15 +1,17 @@
 /**
- * Bot State Management
- * Handles bot state creation and initialization
+ * Bot Context Management
+ * Handles bot context creation and initialization
  */
 
 import { createAIClient } from "@bot/ai/client";
 import type { DatabaseContext } from "@bot/db";
 import { createSlackApp, stopSlackApp } from "@bot/slack/app";
 import type { BotConfig } from "@bot/types";
+import type { AppError } from "@bot/utils/errors";
 import type { Octokit } from "@octokit/rest";
 import type { App } from "@slack/bolt";
 import type { LanguageModel } from "ai";
+import type { ResultAsync } from "neverthrow";
 import {
   createGitHubClientForTeam,
   createJiraClientForTeam,
@@ -19,23 +21,28 @@ import {
   buildDefaultRepos,
   initializeOrganizations as initializeOrganizationsInternal,
 } from "./state/repos";
+import { createRuntimeState, type RuntimeState } from "./state/runtime.mutable";
 import { seedEnvIntegrations as seedEnvIntegrationsInternal } from "./state/seeds";
 
-export interface BotState {
+export interface BotContext {
   slack: App;
   ai: LanguageModel;
   config: BotConfig;
   db: DatabaseContext;
+  runtime: RuntimeState;
   defaultRepos: Array<{ owner: string; repo: string }>;
-  getGitHubClient: (teamId: string) => Promise<Octokit>;
+  getGitHubClient: (teamId: string) => ResultAsync<Octokit, AppError>;
   getJiraClient: (
     teamId: string,
     options?: { forceRefresh?: boolean }
-  ) => Promise<JiraClientResult>;
+  ) => ResultAsync<JiraClientResult, AppError>;
   stop: () => Promise<void>;
 }
 
-export const createBot = (config: BotConfig, db: DatabaseContext): BotState => {
+export const createBot = (
+  config: BotConfig,
+  db: DatabaseContext
+): BotContext => {
   const slack = createSlackApp({
     appToken: config.slack.appToken,
     signingSecret: config.slack.signingSecret,
@@ -52,7 +59,7 @@ export const createBot = (config: BotConfig, db: DatabaseContext): BotState => {
     },
   });
   const ai = createAIClient(config.ai.apiKey, config.ai.model);
-
+  const runtime = createRuntimeState();
   const defaultRepos = buildDefaultRepos(config.github);
 
   return {
@@ -60,6 +67,7 @@ export const createBot = (config: BotConfig, db: DatabaseContext): BotState => {
     ai,
     config,
     db,
+    runtime,
     defaultRepos,
     getGitHubClient: (teamId) => createGitHubClientForTeam(teamId, config, db),
     getJiraClient: (teamId, options) =>
@@ -70,7 +78,7 @@ export const createBot = (config: BotConfig, db: DatabaseContext): BotState => {
   };
 };
 
-export const initializeOrganizations = (bot: BotState): Promise<BotState> =>
+export const initializeOrganizations = (bot: BotContext): Promise<BotContext> =>
   initializeOrganizationsInternal(bot);
 
 export const seedEnvIntegrations = (

@@ -4,10 +4,11 @@
  */
 
 import { initializeDevtools } from "@bot/ai/devtools";
+import { configureAiSdk } from "@bot/ai-sdk-config.mutable";
 import { setupHandlers } from "@bot/bot/handlers";
 import { startBot } from "@bot/bot/startup";
 import {
-  type BotState,
+  type BotContext,
   createBot,
   initializeOrganizations,
 } from "@bot/bot/state";
@@ -16,10 +17,8 @@ import { createDatabaseContext } from "@bot/db";
 import { getErrorMessage } from "@bot/utils/errors";
 
 // 1. Initialize logic (runs once when the server starts)
-export const initBot = async (): Promise<BotState> => {
-  // Disable AI SDK warnings
-  globalThis.AI_SDK_LOG_WARNINGS = false;
-
+export const initBot = async (): Promise<BotContext> => {
+  configureAiSdk();
   initializeDevtools();
 
   const config = loadConfig();

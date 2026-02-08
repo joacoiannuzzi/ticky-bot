@@ -4,7 +4,7 @@
  */
 
 import { CANCEL_AGENT_ACTION_ID } from "@bot/slack/messages";
-import type { BotState } from "./state";
+import type { BotContext } from "./state";
 import {
   getRepoSettingsActionId,
   getRepoSettingsOptionActionIds,
@@ -20,7 +20,7 @@ import { handleCancelAgent } from "./workflows/ticket-creation-actions";
 /**
  * Setup Slack event handlers
  */
-export function setupHandlers(bot: BotState): void {
+export function setupHandlers(bot: BotContext): void {
   // Handle app mentions
   bot.slack.event("app_mention", async ({ event, client }) => {
     const result = await handleTicketRequestWithReactions(bot, event, client);

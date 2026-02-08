@@ -27,10 +27,10 @@ function fetchOrgReposPage(
       type: "all",
     }),
     (error) =>
-      createGitHubError(`Failed to fetch repositories page ${page}`, error, {
-        org,
-        page,
-      })
+      createGitHubError(
+        `Failed to fetch repositories page ${page} for ${org}`,
+        error
+      )
   ).map((response) =>
     response.data.map((repo) => ({
       owner: repo.owner.login,
@@ -107,19 +107,11 @@ export function getRepositoryTree(
         (error) =>
           createGitHubError(
             `Failed to fetch branch ${targetBranch} for ${owner}/${repo}`,
-            error,
-            {
-              owner,
-              repo,
-              branch: targetBranch,
-            }
+            error
           )
-      ).map((branchData) => ({
-        targetBranch,
-        treeSha: branchData.data.commit.commit.tree.sha,
-      }))
+      ).map((branchData) => branchData.data.commit.commit.tree.sha)
     )
-    .andThen(({ targetBranch, treeSha }) =>
+    .andThen((treeSha) =>
       ResultAsync.fromPromise(
         octokit.git.getTree({
           owner,
@@ -128,16 +120,7 @@ export function getRepositoryTree(
           recursive: "true",
         }),
         (error) =>
-          createGitHubError(
-            `Failed to fetch tree for ${owner}/${repo}`,
-            error,
-            {
-              owner,
-              repo,
-              branch: targetBranch,
-              treeSha,
-            }
-          )
+          createGitHubError(`Failed to fetch tree for ${owner}/${repo}`, error)
       ).andThen((response) => {
         // Validate the response
         const parseResult = githubTreeResponseSchema.safeParse(response.data);

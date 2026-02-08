@@ -1,5 +1,6 @@
 import { getOrganizationRepositories } from "@bot/github/repository";
-import type { BotState } from "../state";
+import type { Octokit } from "@octokit/rest";
+import type { BotContext } from "../state";
 import {
   dedupeRepos,
   isRepoEntry,
@@ -7,9 +8,9 @@ import {
 } from "./ticket-creation-repos";
 
 export const loadRepositoriesForRequest = async (params: {
-  bot: BotState;
+  bot: BotContext;
   teamId: string;
-  githubClient: Awaited<ReturnType<BotState["getGitHubClient"]>>;
+  githubClient: Octokit;
   updateStatus: (text: string) => Promise<void>;
 }): Promise<Array<{ owner: string; repo: string }>> => {
   const repoSettings = await params.bot.db.getOrgSettings(params.teamId);

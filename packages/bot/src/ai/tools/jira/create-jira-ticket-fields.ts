@@ -1,16 +1,20 @@
 import { buildAdfFromMarkdown } from "@bot/jira/adf";
 import type { FieldInfo } from "@bot/jira/metadata-fields";
 import type { Document } from "jira.js/version3/models/document";
+import { z } from "zod";
 
 const ACCEPTANCE_FIELD_PATTERN = /acceptance|definition of done|dod/i;
 const EPIC_LINK_FIELD_PATTERN = /epic link/i;
 const RICH_TEXT_CUSTOM_TYPES = ["textarea", "richtext", "richtextfield"];
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+// Zod schema for ADF document structure
+const adfDocumentSchema = z.object({
+  type: z.literal("doc"),
+  content: z.array(z.unknown()),
+});
 
 const isAdfDocument = (value: unknown): value is Document =>
-  isRecord(value) && value.type === "doc" && Array.isArray(value.content);
+  adfDocumentSchema.safeParse(value).success;
 
 const buildAdfFromValues = (value: string | readonly string[]): Document => {
   const markdown = Array.isArray(value)
@@ -39,6 +43,34 @@ const isRichTextField = (field: FieldInfo): boolean => {
 
 const buildAdfFieldKeys = (fields: readonly FieldInfo[]): Set<string> =>
   new Set(fields.filter(isRichTextField).map((field) => field.key));
+
+const buildEpicOverrides = (
+  epicField: FieldInfo | undefined,
+  epicKey: string | undefined
+): Record<string, unknown> => {
+  if (!(epicField && epicKey)) {
+    return {};
+  }
+
+  if (epicField.key === "parent") {
+    return { parent: { key: epicKey } };
+  }
+
+  return { [epicField.key]: epicKey };
+};
+
+const buildAcceptanceOverrides = (
+  acceptanceField: FieldInfo | undefined,
+  acceptanceCriteria: string[] | undefined
+): Record<string, unknown> => {
+  if (!(acceptanceField && acceptanceCriteria?.length)) {
+    return {};
+  }
+
+  return {
+    [acceptanceField.key]: buildAdfFromValues(acceptanceCriteria),
+  };
+};
 
 const normalizeCustomFields = (
   customFields: Record<string, unknown>,
@@ -85,28 +117,23 @@ export const applyFieldOverrides = <
       field.key === "parent" || EPIC_LINK_FIELD_PATTERN.test(field.name)
   );
   const adfFieldKeys = buildAdfFieldKeys(fields);
+  const epicOverrides = buildEpicOverrides(epicField, input.epicKey);
+  const acceptanceOverrides = buildAcceptanceOverrides(
+    acceptanceField,
+    input.acceptanceCriteria
+  );
   const customFields: Record<string, unknown> = {
     ...(input.customFields ?? {}),
+    ...epicOverrides,
+    ...acceptanceOverrides,
   };
-
-  if (input.epicKey && epicField) {
-    if (epicField.key === "parent") {
-      customFields.parent = { key: input.epicKey };
-    } else {
-      customFields[epicField.key] = input.epicKey;
-    }
-  }
-
-  if (acceptanceField && input.acceptanceCriteria?.length) {
-    customFields[acceptanceField.key] = buildAdfFromValues(
-      input.acceptanceCriteria
-    );
-    adfFieldKeys.add(acceptanceField.key);
-  }
-
+  const normalizedAdfFieldKeys =
+    acceptanceField && input.acceptanceCriteria?.length
+      ? new Set([...adfFieldKeys, acceptanceField.key])
+      : adfFieldKeys;
   const normalizedCustomFields = normalizeCustomFields(
     customFields,
-    adfFieldKeys
+    normalizedAdfFieldKeys
   );
   const acceptanceCriteria =
     acceptanceField && input.acceptanceCriteria?.length

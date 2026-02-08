@@ -1,3 +1,3 @@
-import type { BotState } from "./bot/state";
+import type { BotContext } from "./bot/state";
 
-export function initBot(): Promise<BotState>;
+export function initBot(): Promise<BotContext>;

@@ -1,6 +1,5 @@
 import type { AppMentionEvent } from "@slack/web-api";
-import { cancelAgent } from "../agent-tracker";
-import type { BotState } from "../state";
+import type { BotContext } from "../state";
 
 export class AgentCancelledError extends Error {
   constructor() {
@@ -14,7 +13,7 @@ export const isAgentCancelledError = (
 ): error is AgentCancelledError => error instanceof AgentCancelledError;
 
 export const createCancellationGuard = async (params: {
-  bot: BotState;
+  bot: BotContext;
   event: AppMentionEvent;
   teamId: string;
 }): Promise<{
@@ -57,7 +56,7 @@ export const createCancellationGuard = async (params: {
   const assertNotCancelled = async (): Promise<void> => {
     const cancelled = await isCancelled();
     if (cancelled) {
-      cancelAgent(params.event.ts);
+      params.bot.runtime.cancelAgent(params.event.ts);
       throw new AgentCancelledError();
     }
   };

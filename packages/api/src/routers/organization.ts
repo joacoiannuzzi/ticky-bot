@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server";
 import { db, schema } from "@ticky-bot/db";
 import { decrypt } from "@ticky-bot/shared/crypto";
 import { and, eq } from "drizzle-orm";
+import { Result, ResultAsync } from "neverthrow";
 import z from "zod";
 
 import { protectedProcedure } from "../index";
@@ -49,39 +50,59 @@ const createGitHubClient = (token: string) =>
     auth: token,
   });
 
+// Zod schema for GitHub error structure
+const githubErrorSchema = z.object({
+  status: z.number().optional(),
+  message: z.string().optional(),
+});
+
+const extractGitHubErrorInfo = (
+  error: unknown
+): { statusCode: number | undefined; message: string } => {
+  const parsed = githubErrorSchema.safeParse(error);
+  if (!parsed.success) {
+    return { statusCode: undefined, message: "GitHub request failed" };
+  }
+  return {
+    statusCode: parsed.data.status,
+    message: parsed.data.message ?? "GitHub request failed",
+  };
+};
+
 const withGitHubErrorHandling = async <T>(
   action: () => Promise<T>
 ): Promise<T> => {
-  try {
-    return await action();
-  } catch (error: unknown) {
-    const status =
-      typeof error === "object" && error !== null && "status" in error
-        ? (error as { status?: number }).status
-        : undefined;
-    const message =
-      typeof error === "object" && error !== null && "message" in error
-        ? (error as { message?: string }).message
-        : "GitHub request failed";
+  const result = await ResultAsync.fromPromise(action(), (error) => error);
 
+  if (result.isErr()) {
+    const { statusCode, message } = extractGitHubErrorInfo(result.error);
     throw new ORPCError(
-      status === 401 || status === 403 ? "UNAUTHORIZED" : "BAD_REQUEST",
-      {
-        message: message ?? "GitHub request failed",
-      }
+      statusCode === 401 || statusCode === 403 ? "UNAUTHORIZED" : "BAD_REQUEST",
+      { message }
     );
   }
+
+  return result.value;
 };
 
-const normalizeGitHubList = (entries: string[]) =>
-  Array.from(new Set(entries)).sort((a, b) => a.localeCompare(b));
+const normalizeGitHubList = (entries: readonly string[]): readonly string[] =>
+  [...new Set(entries)].toSorted((a, b) => a.localeCompare(b));
 
-const safeDecryptToken = (token: string): string => {
-  try {
-    return decrypt(token);
-  } catch {
-    return token;
+const safeDecryptToken = (token: string): string =>
+  Result.fromThrowable(decrypt, () => undefined)(token).unwrapOr(token);
+
+const stringArrayJsonSchema = z
+  .string()
+  .transform((value) => JSON.parse(value))
+  .pipe(z.array(z.string()));
+
+const parseJsonStringArray = (value: string | null): string[] => {
+  if (!value) {
+    return [];
   }
+
+  const result = stringArrayJsonSchema.safeParse(value);
+  return result.success ? result.data : [];
 };
 
 export const organizationRouter = {
@@ -170,12 +191,8 @@ export const organizationRouter = {
         },
         settings: settings
           ? {
-              allowedOrgs: settings.allowedOrgs
-                ? (JSON.parse(settings.allowedOrgs) as string[])
-                : [],
-              allowedRepos: settings.allowedRepos
-                ? (JSON.parse(settings.allowedRepos) as string[])
-                : [],
+              allowedOrgs: parseJsonStringArray(settings.allowedOrgs),
+              allowedRepos: parseJsonStringArray(settings.allowedRepos),
               updatedAt: settings.updatedAt,
             }
           : null,

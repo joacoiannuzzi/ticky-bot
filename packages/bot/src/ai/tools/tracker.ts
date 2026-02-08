@@ -3,6 +3,8 @@
  * Monitors AI tool calls for analytics
  */
 
+import { z } from "zod";
+
 type ToolUsageStats = Record<
   string,
   { total: number; successful: number; failed: number; totalTime: number }
@@ -12,16 +14,14 @@ interface ToolCallSummary {
   toolCalls?: readonly unknown[];
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+// Zod schema for tool call with toolName
+const toolCallSchema = z.object({
+  toolName: z.string(),
+});
 
 export function getToolCallName(toolCall: unknown): string {
-  if (!isRecord(toolCall)) {
-    return "unknown";
-  }
-
-  return typeof toolCall.toolName === "string" ? toolCall.toolName : "unknown";
+  const parsed = toolCallSchema.safeParse(toolCall);
+  return parsed.success ? parsed.data.toolName : "unknown";
 }
 
 export function summarizeToolUsage(

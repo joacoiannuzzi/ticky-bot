@@ -1,13 +1,13 @@
 import "./index.css";
 
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRouter as createTanStackRouter } from "@tanstack/react-router";
+import { createRouter } from "@tanstack/react-router";
 import Loader from "./components/loader";
 import { routeTree } from "./routeTree.gen";
 import { orpc, queryClient } from "./utils/orpc";
 
 export const getRouter = () => {
-  const router = createTanStackRouter({
+  const router = createRouter({
     routeTree,
     defaultPreload: "intent",
     scrollRestoration: true,

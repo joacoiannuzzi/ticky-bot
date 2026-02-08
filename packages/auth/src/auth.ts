@@ -7,37 +7,37 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, openAPI, organization } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 
-const getSocialProviders = (): SocialProviders => {
-  const providers: SocialProviders = {};
-
-  if (env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET) {
-    providers.github = {
-      clientId: env.GITHUB_CLIENT_ID,
-      clientSecret: env.GITHUB_CLIENT_SECRET,
-      scope: env.GITHUB_OAUTH_SCOPES.split(" "),
-      prompt: "consent",
-    };
-  }
-
-  if (env.SLACK_CLIENT_ID && env.SLACK_CLIENT_SECRET) {
-    providers.slack = {
-      clientId: env.SLACK_CLIENT_ID,
-      clientSecret: env.SLACK_CLIENT_SECRET,
-      prompt: "consent",
-    };
-  }
-
-  if (env.ATLASSIAN_CLIENT_ID && env.ATLASSIAN_CLIENT_SECRET) {
-    providers.atlassian = {
-      clientId: env.ATLASSIAN_CLIENT_ID,
-      clientSecret: env.ATLASSIAN_CLIENT_SECRET,
-      scope: env.ATLASSIAN_OAUTH_SCOPES.split(" "),
-      prompt: "consent",
-    };
-  }
-
-  return providers;
-};
+const getSocialProviders = (): SocialProviders => ({
+  ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+    ? {
+        github: {
+          clientId: env.GITHUB_CLIENT_ID,
+          clientSecret: env.GITHUB_CLIENT_SECRET,
+          scope: env.GITHUB_OAUTH_SCOPES.split(" "),
+          prompt: "consent",
+        },
+      }
+    : {}),
+  ...(env.SLACK_CLIENT_ID && env.SLACK_CLIENT_SECRET
+    ? {
+        slack: {
+          clientId: env.SLACK_CLIENT_ID,
+          clientSecret: env.SLACK_CLIENT_SECRET,
+          prompt: "consent",
+        },
+      }
+    : {}),
+  ...(env.ATLASSIAN_CLIENT_ID && env.ATLASSIAN_CLIENT_SECRET
+    ? {
+        atlassian: {
+          clientId: env.ATLASSIAN_CLIENT_ID,
+          clientSecret: env.ATLASSIAN_CLIENT_SECRET,
+          scope: env.ATLASSIAN_OAUTH_SCOPES.split(" "),
+          prompt: "consent",
+        },
+      }
+    : {}),
+});
 
 const socialProviders = getSocialProviders();
 const trustedProviders = Object.keys(socialProviders);
@@ -49,21 +49,18 @@ interface AccountTokenFields {
 }
 
 function encryptAccountTokens<T extends AccountTokenFields>(account: T): T {
-  const withEncryptedTokens = { ...account };
-
-  if (typeof account.accessToken === "string") {
-    withEncryptedTokens.accessToken = encrypt(account.accessToken);
-  }
-
-  if (typeof account.refreshToken === "string") {
-    withEncryptedTokens.refreshToken = encrypt(account.refreshToken);
-  }
-
-  if (typeof account.idToken === "string") {
-    withEncryptedTokens.idToken = encrypt(account.idToken);
-  }
-
-  return withEncryptedTokens;
+  return {
+    ...account,
+    ...(typeof account.accessToken === "string"
+      ? { accessToken: encrypt(account.accessToken) }
+      : {}),
+    ...(typeof account.refreshToken === "string"
+      ? { refreshToken: encrypt(account.refreshToken) }
+      : {}),
+    ...(typeof account.idToken === "string"
+      ? { idToken: encrypt(account.idToken) }
+      : {}),
+  };
 }
 
 const trustedOrigins = Array.from(

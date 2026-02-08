@@ -7,6 +7,20 @@ import {
 } from "@ticky-bot/api/slack-install";
 import { auth } from "@ticky-bot/auth";
 import { env } from "@ticky-bot/env/server";
+import { z } from "zod";
+
+const slackPayloadSchema = z.object({
+  ok: z.boolean(),
+  error: z.string().optional(),
+  access_token: z.string().optional(),
+  bot_user_id: z.string().optional(),
+  team: z
+    .object({
+      id: z.string().optional(),
+      name: z.string().optional(),
+    })
+    .optional(),
+});
 
 const handleCallback = async ({ request }: { request: Request }) => {
   const url = new URL(request.url);
@@ -70,13 +84,14 @@ const handleCallback = async ({ request }: { request: Request }) => {
     body,
   });
 
-  const slackPayload = (await slackResponse.json()) as {
-    ok: boolean;
-    error?: string;
-    access_token?: string;
-    bot_user_id?: string;
-    team?: { id?: string; name?: string };
-  };
+  const slackPayloadResult = slackPayloadSchema.safeParse(
+    await slackResponse.json()
+  );
+  if (!slackPayloadResult.success) {
+    return new Response("Slack installation failed", { status: 400 });
+  }
+
+  const slackPayload = slackPayloadResult.data;
 
   if (!slackPayload.ok) {
     return new Response(slackPayload.error ?? "Slack installation failed", {

@@ -7,14 +7,22 @@ import { fetchProjectMetadata } from "@bot/jira/metadata";
 import { asSchema, tool } from "ai";
 import type { Version3Client } from "jira.js";
 import { z } from "zod";
+import { isUnauthorizedError } from "./create-jira-ticket-guards";
+
+// Zod schema for allowed values
+const allowedValueSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().optional(),
+  value: z.string().optional(),
+});
+
+type AllowedValue = z.infer<typeof allowedValueSchema>;
 
 /**
  * Format allowed values for a field
  */
 function formatAllowedValues(
-  allowedValues:
-    | Array<{ id?: string; name?: string; value?: string }>
-    | undefined
+  allowedValues: readonly AllowedValue[] | undefined
 ): string {
   if (!allowedValues || allowedValues.length === 0) {
     return "";
@@ -22,7 +30,7 @@ function formatAllowedValues(
 
   const samples = allowedValues
     .slice(0, 3)
-    .map((v) => v.name || v.value)
+    .map((v) => v.name ?? v.value)
     .filter(Boolean)
     .join(", ");
 
@@ -30,56 +38,28 @@ function formatAllowedValues(
   return ` [${allowedValues.length} values: ${samples}${more}]`;
 }
 
-/**
- * Log required fields with details for debugging
- */
-interface RequiredField {
-  key: string;
-  name: string;
-  allowedValues?: Array<{ id?: string; name?: string; value?: string }>;
-}
+// Zod schema for issue type with required fields
+const requiredFieldSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  allowedValues: z.array(allowedValueSchema).optional(),
+});
 
-interface IssueTypeWithRequiredFields {
-  name: string;
-  requiredFields: RequiredField[];
-}
+const issueTypeWithRequiredFieldsSchema = z.object({
+  name: z.string(),
+  requiredFields: z.array(requiredFieldSchema),
+});
 
-function isIssueTypeWithRequiredFields(
+type IssueTypeWithRequiredFields = z.infer<
+  typeof issueTypeWithRequiredFieldsSchema
+>;
+
+const parseIssueType = (
   issueType: unknown
-): issueType is IssueTypeWithRequiredFields {
-  return (
-    typeof issueType === "object" &&
-    issueType !== null &&
-    "name" in issueType &&
-    typeof issueType.name === "string" &&
-    "requiredFields" in issueType &&
-    Array.isArray(issueType.requiredFields)
-  );
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
-const getStatusCode = (error: unknown): number | null => {
-  if (isRecord(error)) {
-    if ("cause" in error) {
-      return getStatusCode(error.cause);
-    }
-
-    if (typeof error.status === "number") {
-      return error.status;
-    }
-
-    if (isRecord(error.response) && typeof error.response.status === "number") {
-      return error.response.status;
-    }
-  }
-
-  return null;
+): IssueTypeWithRequiredFields | null => {
+  const result = issueTypeWithRequiredFieldsSchema.safeParse(issueType);
+  return result.success ? result.data : null;
 };
-
-const isUnauthorizedError = (error: unknown): boolean =>
-  getStatusCode(error) === 401;
 
 function logRequiredFieldsDetails(issueTypes: unknown): void {
   if (!Array.isArray(issueTypes)) {
@@ -87,8 +67,11 @@ function logRequiredFieldsDetails(issueTypes: unknown): void {
   }
 
   console.log("   📋 Issue types with required fields:");
-  const detailLines = issueTypes
-    .filter(isIssueTypeWithRequiredFields)
+  const parsedTypes = issueTypes
+    .map(parseIssueType)
+    .filter((t): t is IssueTypeWithRequiredFields => t !== null);
+
+  const detailLines = parsedTypes
     .filter((issueType) => issueType.requiredFields.length > 0)
     .flatMap((issueType) => [
       `      - ${issueType.name}:`,

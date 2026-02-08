@@ -1,6 +1,12 @@
-import { AppError, createJiraError, getErrorMessage } from "@bot/utils/errors";
+import {
+  type AppError,
+  createJiraError,
+  getErrorMessage,
+  isAppError,
+  toDetailedMessage,
+} from "@bot/utils/errors";
 import type { Version3Client } from "jira.js";
-import { ok, ResultAsync } from "neverthrow";
+import { ok, Result, ResultAsync } from "neverthrow";
 import type { z } from "zod";
 import { ConfiguredVersion3Client } from "./client-factory";
 import type { FieldInfo } from "./metadata-fields";
@@ -69,7 +75,7 @@ export const fetchAvailableIssueTypes = (
       projectIdOrKey: projectKey,
     }),
     (error) =>
-      createJiraError("Failed to get project details", error, { projectKey })
+      createJiraError(`Failed to get project details for ${projectKey}`, error)
   )
     .andThen((project) =>
       ResultAsync.fromPromise(
@@ -77,9 +83,10 @@ export const fetchAvailableIssueTypes = (
           projectId: Number(project.id),
         }),
         (error) =>
-          createJiraError("Failed to get issue types", error, {
-            projectId: project.id,
-          })
+          createJiraError(
+            `Failed to get issue types for project ${project.id}`,
+            error
+          )
       )
     )
     .andThen((issueTypesResponse) => {
@@ -121,9 +128,10 @@ export const fetchAvailableComponents = (
       projectIdOrKey: projectKey,
     }),
     (error) =>
-      createJiraError("Failed to fetch project components", error, {
-        projectKey,
-      })
+      createJiraError(
+        `Failed to fetch project components for ${projectKey}`,
+        error
+      )
   )
     .andThen((components) => {
       const componentList = components.map((c) => ({
@@ -157,9 +165,7 @@ export const fetchProjectEpics = (
 ): ResultAsync<readonly { key: string; summary: string }[], AppError> => {
   const jql = `project = ${projectKey} AND issuetype = Epic ORDER BY updated DESC`;
   const fallbackDetails = (error: unknown) =>
-    error instanceof AppError
-      ? error.toDetailedMessage()
-      : getErrorMessage(error);
+    isAppError(error) ? toDetailedMessage(error) : getErrorMessage(error);
 
   const responseToEpics = (response: unknown) => {
     const parseResult = jiraIssueSearchSchema.safeParse(response);
@@ -226,17 +232,13 @@ export const fetchProjectEpics = (
     return ResultAsync.fromPromise(Promise.reject(error), () => error);
   }
 
-  const parseBody = (bodyText: string) => {
-    if (!bodyText) {
-      return {};
-    }
-
-    try {
-      return JSON.parse(bodyText);
-    } catch {
-      return { raw: bodyText };
-    }
-  };
+  const parseBody = (bodyText: string): unknown =>
+    bodyText
+      ? Result.fromThrowable(
+          (): unknown => JSON.parse(bodyText),
+          () => undefined
+        )().unwrapOr({ raw: bodyText })
+      : {};
 
   const runSearch = async () => {
     const response = await fetch(`${config.host}/rest/api/3/search/jql`, {
@@ -257,12 +259,11 @@ export const fetchProjectEpics = (
     const parsedBody = parseBody(bodyText);
 
     if (!response.ok) {
-      throw createJiraError("Failed to fetch epics", new Error(bodyText), {
-        projectKey,
-        status: response.status,
-        statusText: response.statusText,
-        body: parsedBody,
-      });
+      throw createJiraError(
+        `Failed to fetch epics for ${projectKey}: ${response.status} ${response.statusText}`,
+        new Error(bodyText),
+        { statusCode: response.status }
+      );
     }
 
     return parsedBody;
@@ -271,11 +272,7 @@ export const fetchProjectEpics = (
   return ResultAsync.fromPromise(runSearch(), (error) =>
     error instanceof Error
       ? error
-      : createJiraError("Failed to fetch epics", error, {
-          projectKey,
-          method: "searchForIssuesUsingJql",
-          apiVersion: "v3",
-        })
+      : createJiraError(`Failed to fetch epics for ${projectKey}`, error)
   )
     .andThen(responseToEpics)
     .orElse((error) => {
@@ -316,9 +313,10 @@ export const fetchProjectMetadata = (
         expand: "projects.issuetypes.fields",
       }),
       (error) =>
-        createJiraError("Failed to fetch create metadata", error, {
-          projectKey,
-        })
+        createJiraError(
+          `Failed to fetch create metadata for ${projectKey}`,
+          error
+        )
     ),
     fetchAvailableComponents(client, projectKey),
     fetchProjectEpics(client, projectKey),

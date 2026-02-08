@@ -8,6 +8,19 @@ import { cn } from "@/lib/utils";
 // Format: { THEME_NAME: CSS_SELECTOR }
 const THEMES = { light: "", dark: ".dark" } as const;
 
+type CssVariables = React.CSSProperties & Record<`--${string}`, string>;
+
+const isThemeKey = (value: string): value is keyof typeof THEMES =>
+  value in THEMES;
+
+const getIndicatorStyle = (indicatorColor: unknown): CssVariables =>
+  typeof indicatorColor === "string"
+    ? {
+        "--color-bg": indicatorColor,
+        "--color-border": indicatorColor,
+      }
+    : {};
+
 export type ChartConfig = {
   [k in string]: {
     label?: React.ReactNode;
@@ -81,17 +94,18 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
       const css = Object.entries(THEMES)
         .map(
           ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
-${colorConfig
-  .map(([key, itemConfig]) => {
-    const color =
-      itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ||
-      itemConfig.color;
-    return color ? `  --color-${key}: ${color};` : null;
-  })
-  .join("\n")}
-}
-`
+ ${prefix} [data-chart=${id}] {
+ ${colorConfig
+   .map(([key, itemConfig]) => {
+     if (!isThemeKey(theme)) {
+       return null;
+     }
+     const color = itemConfig.theme?.[theme] || itemConfig.color;
+     return color ? `  --color-${key}: ${color};` : null;
+   })
+   .join("\n")}
+ }
+ `
         )
         .join("\n");
       styleRef.current.textContent = css;
@@ -141,7 +155,7 @@ function ChartTooltipContent({
     const itemConfig = getPayloadConfigFromPayload(config, item, key);
     const value =
       !labelKey && typeof label === "string"
-        ? config[label as keyof typeof config]?.label || label
+        ? config[label]?.label || label
         : itemConfig?.label;
 
     if (labelFormatter) {
@@ -188,6 +202,7 @@ function ChartTooltipContent({
             const key = `${nameKey || item.name || item.dataKey || "value"}`;
             const itemConfig = getPayloadConfigFromPayload(config, item, key);
             const indicatorColor = color || item.payload.fill || item.color;
+            const indicatorStyle = getIndicatorStyle(indicatorColor);
 
             return (
               <div
@@ -216,12 +231,7 @@ function ChartTooltipContent({
                               "my-0.5": nestLabel && indicator === "dashed",
                             }
                           )}
-                          style={
-                            {
-                              "--color-bg": indicatorColor,
-                              "--color-border": indicatorColor,
-                            } as React.CSSProperties
-                          }
+                          style={indicatorStyle}
                         />
                       )
                     )}
@@ -327,27 +337,35 @@ function getPayloadConfigFromPayload(
       ? payload.payload
       : undefined;
 
-  let configLabelKey: string = key;
+  const configLabelKey = getConfigLabelKey(payload, payloadPayload, key);
 
-  if (
-    key in payload &&
-    typeof payload[key as keyof typeof payload] === "string"
-  ) {
-    configLabelKey = payload[key as keyof typeof payload] as string;
-  } else if (
-    payloadPayload &&
-    key in payloadPayload &&
-    typeof payloadPayload[key as keyof typeof payloadPayload] === "string"
-  ) {
-    configLabelKey = payloadPayload[
-      key as keyof typeof payloadPayload
-    ] as string;
+  return configLabelKey in config ? config[configLabelKey] : config[key];
+}
+
+const getStringValue = (value: object, key: string): string | undefined => {
+  const rawValue = Reflect.get(value, key);
+  return typeof rawValue === "string" ? rawValue : undefined;
+};
+
+const getConfigLabelKey = (
+  payload: object,
+  payloadPayload: object | undefined,
+  key: string
+): string => {
+  const directValue = getStringValue(payload, key);
+  if (directValue) {
+    return directValue;
   }
 
-  return configLabelKey in config
-    ? config[configLabelKey]
-    : config[key as keyof typeof config];
-}
+  const nestedValue = payloadPayload
+    ? getStringValue(payloadPayload, key)
+    : undefined;
+  if (nestedValue) {
+    return nestedValue;
+  }
+
+  return key;
+};
 
 export {
   ChartContainer,

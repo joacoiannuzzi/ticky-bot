@@ -52,7 +52,8 @@ function InputGroupAddon({
     if ("key" in e && e.key !== "Enter" && e.key !== " ") {
       return;
     }
-    if ((e.target as HTMLElement).closest("button")) {
+    const target = e.target;
+    if (target instanceof HTMLElement && target.closest("button")) {
       return;
     }
     e.currentTarget.parentElement?.querySelector("input")?.focus();

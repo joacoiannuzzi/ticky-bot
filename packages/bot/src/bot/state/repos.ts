@@ -1,4 +1,4 @@
-import type { BotState } from "@bot/bot/state";
+import type { BotContext } from "@bot/bot/state";
 import { createGitHubClient } from "@bot/github/client";
 import { getOrganizationRepositories } from "@bot/github/repository";
 import type { BotConfig } from "@bot/types";
@@ -14,8 +14,8 @@ export const buildDefaultRepos = (
 };
 
 export const initializeOrganizations = async (
-  bot: BotState
-): Promise<BotState> => {
+  bot: BotContext
+): Promise<BotContext> => {
   const organizations = bot.config.github.organizations ?? [];
   if (organizations.length === 0) {
     return bot;

@@ -18,7 +18,7 @@ function buildStatusBlocks(
   text: string,
   options: { showCancelButton?: boolean; threadTs?: string } = {}
 ): KnownBlock[] {
-  const blocks: KnownBlock[] = [
+  const baseBlocks: KnownBlock[] = [
     {
       type: "section",
       text: {
@@ -28,26 +28,29 @@ function buildStatusBlocks(
     },
   ];
 
-  if (options.showCancelButton && options.threadTs) {
-    blocks.push({
-      type: "actions",
-      elements: [
-        {
-          type: "button",
-          text: {
-            type: "plain_text",
-            text: "Cancel",
-            emoji: true,
+  const cancelBlocks: KnownBlock[] =
+    options.showCancelButton && options.threadTs
+      ? [
+          {
+            type: "actions",
+            elements: [
+              {
+                type: "button",
+                text: {
+                  type: "plain_text",
+                  text: "Cancel",
+                  emoji: true,
+                },
+                style: "danger",
+                action_id: CANCEL_AGENT_ACTION_ID,
+                value: options.threadTs,
+              },
+            ],
           },
-          style: "danger",
-          action_id: CANCEL_AGENT_ACTION_ID,
-          value: options.threadTs,
-        },
-      ],
-    });
-  }
+        ]
+      : [];
 
-  return blocks;
+  return baseBlocks.concat(cancelBlocks);
 }
 
 /**
@@ -69,7 +72,7 @@ export function postMessage(
       ...(options.threadTs !== undefined && { thread_ts: options.threadTs }),
       ...(options.blocks !== undefined && { blocks: options.blocks }),
     }),
-    (error) => createSlackError("Failed to post message", error, { channel })
+    (error) => createSlackError(`Failed to post message to ${channel}`, error)
   ).map(() => undefined);
 }
 
@@ -100,14 +103,12 @@ export function postStatusMessage(
       ...(blocks !== undefined && { blocks }),
     }),
     (error) =>
-      createSlackError("Failed to post status message", error, { channel })
+      createSlackError(`Failed to post status message to ${channel}`, error)
   ).andThen((response) => {
     const timestamp = typeof response.ts === "string" ? response.ts : null;
     if (!timestamp) {
       const error = createSlackError(
-        "Slack response missing message timestamp",
-        new Error("Missing message timestamp"),
-        { channel }
+        `Slack response missing message timestamp for ${channel}`
       );
       return ResultAsync.fromPromise(Promise.reject(error), () => error);
     }
@@ -147,7 +148,7 @@ export function updateStatusMessage(
       ...(blocks !== undefined && { blocks }),
     }),
     (error) =>
-      createSlackError("Failed to update status message", error, { channel })
+      createSlackError(`Failed to update status message in ${channel}`, error)
   ).map(() => undefined);
 }
 
@@ -165,7 +166,7 @@ export function deleteStatusMessage(
       ts: messageTs,
     }),
     (error) =>
-      createSlackError("Failed to delete status message", error, { channel })
+      createSlackError(`Failed to delete status message in ${channel}`, error)
   ).map(() => undefined);
 }
 

@@ -28,6 +28,18 @@ import { useIsMobile } from "@/hooks/use-mobile";
 
 export const description = "An interactive area chart";
 
+const getDaysToSubtract = (timeRange: string): number => {
+  if (timeRange === "30d") {
+    return 30;
+  }
+
+  if (timeRange === "7d") {
+    return 7;
+  }
+
+  return 90;
+};
+
 const chartData = [
   { date: "2024-04-01", desktop: 222, mobile: 150 },
   { date: "2024-04-02", desktop: 97, mobile: 180 },
@@ -149,12 +161,7 @@ export function ChartAreaInteractive() {
   const filteredData = chartData.filter((item) => {
     const date = new Date(item.date);
     const referenceDate = new Date("2024-06-30");
-    let daysToSubtract = 90;
-    if (timeRange === "30d") {
-      daysToSubtract = 30;
-    } else if (timeRange === "7d") {
-      daysToSubtract = 7;
-    }
+    const daysToSubtract = getDaysToSubtract(timeRange);
     const startDate = new Date(referenceDate);
     startDate.setDate(startDate.getDate() - daysToSubtract);
     return date >= startDate;

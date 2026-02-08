@@ -6,11 +6,31 @@ import {
   createJiraOAuthClient,
 } from "@bot/jira/client-factory";
 import type { BotConfig } from "@bot/types";
+import { type AppError, createConfigError } from "@bot/utils/errors";
 import type { Octokit } from "@octokit/rest";
 import { env } from "@ticky-bot/env/server";
 import type { Version3Client } from "jira.js";
+import { err, ok, ResultAsync } from "neverthrow";
+import { z } from "zod";
 
 const TOKEN_REFRESH_BUFFER_MS = 60_000;
+
+const atlassianTokenResponseSchema = z.object({
+  access_token: z.string(),
+  expires_in: z.number(),
+  refresh_token: z.string().optional(),
+  refresh_token_expires_in: z.number().optional(),
+  scope: z.string().optional(),
+});
+
+const atlassianResourceSchema = z.object({
+  id: z.string(),
+  url: z.string(),
+  name: z.string(),
+  scopes: z.array(z.string()).optional(),
+});
+
+const atlassianResourcesSchema = z.array(atlassianResourceSchema);
 
 const shouldRefreshToken = (
   account: OAuthAccountRecord,
@@ -30,151 +50,206 @@ const shouldRefreshToken = (
   );
 };
 
-interface AtlassianTokenResponse {
-  access_token: string;
-  expires_in: number;
-  refresh_token?: string;
-  refresh_token_expires_in?: number;
-  scope?: string;
-}
-
-const refreshAtlassianToken = async (
+const refreshAtlassianToken = (
   account: OAuthAccountRecord,
   db: DatabaseContext
-): Promise<OAuthAccountRecord> => {
+): ResultAsync<OAuthAccountRecord, AppError> => {
   if (!account.refreshToken) {
-    throw new Error(
-      "Jira access token expired. Please reconnect Jira in the web dashboard."
-    );
+    return ResultAsync.fromSafePromise(
+      Promise.resolve(
+        err(
+          createConfigError(
+            "Jira access token expired. Please reconnect Jira in the web dashboard."
+          )
+        )
+      )
+    ).andThen((r) => r);
   }
 
   if (!(env.ATLASSIAN_CLIENT_ID && env.ATLASSIAN_CLIENT_SECRET)) {
-    throw new Error(
-      "Jira OAuth credentials are missing. Set ATLASSIAN_CLIENT_ID and ATLASSIAN_CLIENT_SECRET."
-    );
+    return ResultAsync.fromSafePromise(
+      Promise.resolve(
+        err(
+          createConfigError(
+            "Jira OAuth credentials are missing. Set ATLASSIAN_CLIENT_ID and ATLASSIAN_CLIENT_SECRET."
+          )
+        )
+      )
+    ).andThen((r) => r);
   }
 
-  const response = await fetch("https://auth.atlassian.com/oauth/token", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      grant_type: "refresh_token",
-      client_id: env.ATLASSIAN_CLIENT_ID,
-      client_secret: env.ATLASSIAN_CLIENT_SECRET,
-      refresh_token: account.refreshToken,
+  const clientId = env.ATLASSIAN_CLIENT_ID;
+  const clientSecret = env.ATLASSIAN_CLIENT_SECRET;
+  const refreshToken = account.refreshToken;
+
+  return ResultAsync.fromPromise(
+    fetch("https://auth.atlassian.com/oauth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        grant_type: "refresh_token",
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+      }),
     }),
-  });
+    (error) =>
+      createConfigError("Failed to call Atlassian token endpoint", error)
+  )
+    .andThen((response) => {
+      if (!response.ok) {
+        return ResultAsync.fromPromise(response.text(), () =>
+          createConfigError("Failed to read Atlassian error response")
+        ).andThen((errorText) =>
+          err(createConfigError(`Failed to refresh Jira token: ${errorText}`))
+        );
+      }
+      return ok(response);
+    })
+    .andThen((response) =>
+      ResultAsync.fromPromise(response.json(), () =>
+        createConfigError("Failed to parse Atlassian token response")
+      )
+    )
+    .andThen((json) => {
+      const parsed = atlassianTokenResponseSchema.safeParse(json);
+      if (!parsed.success) {
+        return err(createConfigError("Invalid Jira token refresh response."));
+      }
+      return ok(parsed.data);
+    })
+    .andThen((tokenResponse) => {
+      const accessTokenExpiresAt = new Date(
+        Date.now() + tokenResponse.expires_in * 1000
+      );
+      const newRefreshToken = tokenResponse.refresh_token ?? refreshToken;
+      const refreshTokenExpiresAt = tokenResponse.refresh_token_expires_in
+        ? new Date(Date.now() + tokenResponse.refresh_token_expires_in * 1000)
+        : account.refreshTokenExpiresAt;
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to refresh Jira token: ${errorText}`);
-  }
-
-  const tokenResponse = (await response.json()) as AtlassianTokenResponse;
-
-  if (!(tokenResponse.access_token && tokenResponse.expires_in)) {
-    throw new Error("Jira token refresh response missing access token.");
-  }
-
-  const accessTokenExpiresAt = new Date(
-    Date.now() + tokenResponse.expires_in * 1000
-  );
-  const refreshToken = tokenResponse.refresh_token ?? account.refreshToken;
-  const refreshTokenExpiresAt = tokenResponse.refresh_token_expires_in
-    ? new Date(Date.now() + tokenResponse.refresh_token_expires_in * 1000)
-    : account.refreshTokenExpiresAt;
-
-  await db.updateOAuthAccountTokens(account.id, {
-    accessToken: tokenResponse.access_token,
-    refreshToken,
-    accessTokenExpiresAt,
-    refreshTokenExpiresAt,
-    ...(tokenResponse.scope ? { scope: tokenResponse.scope } : {}),
-  });
-
-  return {
-    ...account,
-    accessToken: tokenResponse.access_token,
-    refreshToken,
-    accessTokenExpiresAt,
-    refreshTokenExpiresAt,
-    scope: tokenResponse.scope ?? account.scope,
-  };
+      return ResultAsync.fromPromise(
+        db.updateOAuthAccountTokens(account.id, {
+          accessToken: tokenResponse.access_token,
+          refreshToken: newRefreshToken,
+          accessTokenExpiresAt,
+          refreshTokenExpiresAt,
+          ...(tokenResponse.scope ? { scope: tokenResponse.scope } : {}),
+        }),
+        (error) =>
+          createConfigError("Failed to update OAuth tokens in database", error)
+      ).map(() => ({
+        ...account,
+        accessToken: tokenResponse.access_token,
+        refreshToken: newRefreshToken,
+        accessTokenExpiresAt,
+        refreshTokenExpiresAt,
+        scope: tokenResponse.scope ?? account.scope,
+      }));
+    });
 };
-
-interface AtlassianResource {
-  id: string;
-  url: string;
-  name: string;
-  scopes?: string[];
-}
 
 interface AtlassianSiteInfo {
   resourceId: string;
   siteUrl: string;
 }
 
-const fetchAtlassianSiteInfo = async (
+const fetchAtlassianSiteInfo = (
   accessToken: string
-): Promise<AtlassianSiteInfo> => {
-  const response = await fetch(
-    "https://api.atlassian.com/oauth/token/accessible-resources",
-    {
+): ResultAsync<AtlassianSiteInfo, AppError> =>
+  ResultAsync.fromPromise(
+    fetch("https://api.atlassian.com/oauth/token/accessible-resources", {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: "application/json",
       },
-    }
-  );
+    }),
+    (error) => createConfigError("Failed to fetch Atlassian resources", error)
+  )
+    .andThen((response) => {
+      if (!response.ok) {
+        return ResultAsync.fromPromise(response.text(), () =>
+          createConfigError("Failed to read Atlassian error response")
+        ).andThen((errorText) =>
+          err(createConfigError(`Failed to load Jira resources: ${errorText}`))
+        );
+      }
+      return ok(response);
+    })
+    .andThen((response) =>
+      ResultAsync.fromPromise(response.json(), () =>
+        createConfigError("Failed to parse Atlassian resources response")
+      )
+    )
+    .andThen((json) => {
+      const parsed = atlassianResourcesSchema.safeParse(json);
+      if (!parsed.success) {
+        return err(createConfigError("Invalid Jira resources response."));
+      }
+      return ok(parsed.data);
+    })
+    .andThen((resources) => {
+      // Find resource with Jira scope
+      const jiraResource = resources.find((resource) =>
+        resource.scopes?.some((scope) => scope.includes("jira"))
+      );
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to load Jira resources: ${errorText}`);
-  }
+      if (jiraResource) {
+        return ok({ resourceId: jiraResource.id, siteUrl: jiraResource.url });
+      }
 
-  const resources = (await response.json()) as AtlassianResource[];
+      // Fall back to first resource
+      if (resources[0]) {
+        return ok({ resourceId: resources[0].id, siteUrl: resources[0].url });
+      }
 
-  for (const resource of resources) {
-    if (resource.scopes?.some((scope) => scope.includes("jira"))) {
-      return { resourceId: resource.id, siteUrl: resource.url };
-    }
-  }
+      return err(
+        createConfigError("No Jira resources available for this account.")
+      );
+    });
 
-  if (resources[0]) {
-    return { resourceId: resources[0].id, siteUrl: resources[0].url };
-  }
-
-  throw new Error("No Jira resources available for this account.");
-};
-
-export const createGitHubClientForTeam = async (
+export const createGitHubClientForTeam = (
   teamId: string,
   config: BotConfig,
   db: DatabaseContext
-): Promise<Octokit> => {
+): ResultAsync<Octokit, AppError> => {
   // First, check if we have an environment token configured
   if (config.github.token) {
-    return createGitHubClient(config.github.token);
+    return ResultAsync.fromSafePromise(
+      Promise.resolve(createGitHubClient(config.github.token))
+    );
   }
 
   // Check if this workspace is linked to an organization
-  const org = await db.getOrganizationBySlackTeam(teamId);
-  if (!org) {
-    throw new Error(
-      "This Slack workspace is not linked to an organization. Please configure via the web dashboard."
-    );
-  }
-
-  const account = await db.getOrganizationOAuthAccount(org.id, "github");
-  if (!account) {
-    throw new Error(
-      "GitHub is not configured for this organization. Please connect GitHub via the web dashboard."
-    );
-  }
-
-  return createGitHubClient(account.accessToken);
+  return ResultAsync.fromPromise(
+    db.getOrganizationBySlackTeam(teamId),
+    (error) => createConfigError("Failed to fetch organization", error)
+  )
+    .andThen((org) => {
+      if (!org) {
+        return err(
+          createConfigError(
+            "This Slack workspace is not linked to an organization. Please configure via the web dashboard."
+          )
+        );
+      }
+      return ok(org);
+    })
+    .andThen((org) =>
+      ResultAsync.fromPromise(
+        db.getOrganizationOAuthAccount(org.id, "github"),
+        (error) => createConfigError("Failed to fetch GitHub account", error)
+      )
+    )
+    .andThen((account) => {
+      if (!account) {
+        return err(
+          createConfigError(
+            "GitHub is not configured for this organization. Please connect GitHub via the web dashboard."
+          )
+        );
+      }
+      return ok(createGitHubClient(account.accessToken));
+    });
 };
 
 export interface JiraClientResult {
@@ -182,11 +257,14 @@ export interface JiraClientResult {
   siteUrl: string;
 }
 
+const jiraClientResultSchema = z.object({
+  client: z.unknown(),
+  siteUrl: z.string(),
+});
+
 const isJiraClientResult = (
   value: JiraClientResult | Version3Client
-): value is JiraClientResult =>
-  typeof (value as JiraClientResult).client !== "undefined" &&
-  typeof (value as JiraClientResult).siteUrl === "string";
+): value is JiraClientResult => jiraClientResultSchema.safeParse(value).success;
 
 const getClientHost = (client: Version3Client): string => {
   if (client instanceof ConfiguredVersion3Client) {
@@ -209,52 +287,75 @@ export const normalizeJiraClientResult = (
   };
 };
 
-export const createJiraClientForTeam = async (
+export const createJiraClientForTeam = (
   teamId: string,
   config: BotConfig,
   db: DatabaseContext,
   options: { forceRefresh?: boolean } = {}
-): Promise<JiraClientResult> => {
+): ResultAsync<JiraClientResult, AppError> => {
   // First, check if we have environment-based Jira configuration
   if (config.jira.basic) {
-    return {
-      client: createJiraClient(
-        config.jira.basic.host,
-        config.jira.basic.email,
-        config.jira.basic.apiToken
-      ),
-      siteUrl: config.jira.basic.host,
-    };
+    return ResultAsync.fromSafePromise(
+      Promise.resolve({
+        client: createJiraClient(
+          config.jira.basic.host,
+          config.jira.basic.email,
+          config.jira.basic.apiToken
+        ),
+        siteUrl: config.jira.basic.host,
+      })
+    );
   }
 
   // Check if this workspace is linked to an organization
-  const org = await db.getOrganizationBySlackTeam(teamId);
-  if (!org) {
-    throw new Error(
-      "This Slack workspace is not linked to an organization. Please configure via the web dashboard."
-    );
-  }
-
-  const account = await db.getOrganizationOAuthAccount(org.id, "atlassian");
-  if (!account) {
-    throw new Error(
-      "Jira is not configured for this organization. Please connect Jira via the web dashboard."
-    );
-  }
-
-  const refreshedAccount = shouldRefreshToken(
-    account,
-    options.forceRefresh ?? false
+  return ResultAsync.fromPromise(
+    db.getOrganizationBySlackTeam(teamId),
+    (error) => createConfigError("Failed to fetch organization", error)
   )
-    ? await refreshAtlassianToken(account, db)
-    : account;
+    .andThen((org) => {
+      if (!org) {
+        return err(
+          createConfigError(
+            "This Slack workspace is not linked to an organization. Please configure via the web dashboard."
+          )
+        );
+      }
+      return ok(org);
+    })
+    .andThen((org) =>
+      ResultAsync.fromPromise(
+        db.getOrganizationOAuthAccount(org.id, "atlassian"),
+        (error) => createConfigError("Failed to fetch Jira account", error)
+      )
+    )
+    .andThen((account) => {
+      if (!account) {
+        return err(
+          createConfigError(
+            "Jira is not configured for this organization. Please connect Jira via the web dashboard."
+          )
+        );
+      }
 
-  const { resourceId, siteUrl } = await fetchAtlassianSiteInfo(
-    refreshedAccount.accessToken
-  );
+      // Refresh token if needed
+      const refreshedAccountResult = shouldRefreshToken(
+        account,
+        options.forceRefresh ?? false
+      )
+        ? refreshAtlassianToken(account, db)
+        : ResultAsync.fromSafePromise(Promise.resolve(account));
 
-  return {
-    client: createJiraOAuthClient(resourceId, refreshedAccount.accessToken),
-    siteUrl,
-  };
+      return refreshedAccountResult;
+    })
+    .andThen((refreshedAccount) =>
+      fetchAtlassianSiteInfo(refreshedAccount.accessToken).map(
+        ({ resourceId, siteUrl }) => ({
+          client: createJiraOAuthClient(
+            resourceId,
+            refreshedAccount.accessToken
+          ),
+          siteUrl,
+        })
+      )
+    );
 };

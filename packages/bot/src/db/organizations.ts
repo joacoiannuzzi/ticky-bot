@@ -1,6 +1,7 @@
-import { type db, schema } from "@ticky-bot/db";
+import { type DatabaseClient, schema } from "@ticky-bot/db";
 import { decrypt } from "@ticky-bot/shared/crypto";
 import { and, eq, inArray } from "drizzle-orm";
+import { Result } from "neverthrow";
 import { parseStringArray } from "./parsers";
 import type {
   OAuthAccountRecord,
@@ -12,13 +13,14 @@ import type {
 
 const { account, member, organization, orgSetting } = schema;
 
-type DatabaseClient = typeof db;
-
 const rolePriority: Record<string, number> = {
   owner: 0,
   admin: 1,
   member: 2,
 };
+
+const isOAuthProviderId = (value: unknown): value is OAuthProviderId =>
+  value === "github" || value === "atlassian" || value === "slack";
 
 const getRolePriority = (role: string | null): number => {
   if (!role) {
@@ -28,11 +30,11 @@ const getRolePriority = (role: string | null): number => {
   return rolePriority[role] ?? rolePriority.member ?? 2;
 };
 
-export const createOrganizationStore = (_db: DatabaseClient) => {
+export const createOrganizationStore = (db: DatabaseClient) => {
   const getOrganizationBySlackTeam = async (
     slackTeamId: string
   ): Promise<OrganizationRecord | null> => {
-    const result = await _db.query.organization.findFirst({
+    const result = await db.query.organization.findFirst({
       where: eq(organization.slackTeamId, slackTeamId),
     });
 
@@ -57,7 +59,7 @@ export const createOrganizationStore = (_db: DatabaseClient) => {
   const getOrgSettings = async (
     slackTeamId: string
   ): Promise<OrgSettingsRecord | null> => {
-    const org = await _db.query.organization.findFirst({
+    const org = await db.query.organization.findFirst({
       where: eq(organization.slackTeamId, slackTeamId),
     });
 
@@ -65,7 +67,7 @@ export const createOrganizationStore = (_db: DatabaseClient) => {
       return null;
     }
 
-    const settings = await _db.query.orgSetting.findFirst({
+    const settings = await db.query.orgSetting.findFirst({
       where: eq(orgSetting.organizationId, org.id),
     });
 
@@ -73,14 +75,17 @@ export const createOrganizationStore = (_db: DatabaseClient) => {
       return null;
     }
 
+    const allowedOrgsResult = settings.allowedOrgs
+      ? parseStringArray(settings.allowedOrgs, "allowedOrgs")
+      : null;
+    const allowedReposResult = settings.allowedRepos
+      ? parseStringArray(settings.allowedRepos, "allowedRepos")
+      : null;
+
     return {
       organizationId: settings.organizationId,
-      allowedOrgs: settings.allowedOrgs
-        ? parseStringArray(settings.allowedOrgs, "allowedOrgs")
-        : [],
-      allowedRepos: settings.allowedRepos
-        ? parseStringArray(settings.allowedRepos, "allowedRepos")
-        : [],
+      allowedOrgs: allowedOrgsResult?.isOk() ? allowedOrgsResult.value : [],
+      allowedRepos: allowedReposResult?.isOk() ? allowedReposResult.value : [],
       updatedAt: settings.updatedAt,
     };
   };
@@ -89,7 +94,7 @@ export const createOrganizationStore = (_db: DatabaseClient) => {
     organizationId: string,
     providerId: OAuthProviderId
   ): Promise<OAuthAccountRecord | null> => {
-    const members = await _db.query.member.findMany({
+    const members = await db.query.member.findMany({
       where: eq(member.organizationId, organizationId),
     });
 
@@ -102,57 +107,73 @@ export const createOrganizationStore = (_db: DatabaseClient) => {
     );
     const memberIds = members.map((orgMember) => orgMember.userId);
 
-    const accounts = await _db.query.account.findMany({
+    const accounts = await db.query.account.findMany({
       where: and(
         eq(account.providerId, providerId),
         inArray(account.userId, memberIds)
       ),
     });
 
-    let selectedAccount: (typeof accounts)[number] | null = null;
-    let selectedPriority = Number.POSITIVE_INFINITY;
-    let selectedUpdatedAt = new Date(0);
+    const initialSelection: {
+      account: (typeof accounts)[number] | null;
+      priority: number;
+      updatedAt: Date;
+    } = {
+      account: null,
+      priority: Number.POSITIVE_INFINITY,
+      updatedAt: new Date(0),
+    };
 
-    for (const linkedAccount of accounts) {
+    const selection = accounts.reduce((current, linkedAccount) => {
       if (!linkedAccount.accessToken) {
-        continue;
+        return current;
       }
 
       const rolePriorityValue = getRolePriority(
         memberRoles.get(linkedAccount.userId) ?? null
       );
       const updatedAt = linkedAccount.updatedAt ?? new Date(0);
+      const shouldReplace =
+        rolePriorityValue < current.priority ||
+        (rolePriorityValue === current.priority &&
+          updatedAt > current.updatedAt);
 
-      if (
-        rolePriorityValue < selectedPriority ||
-        (rolePriorityValue === selectedPriority &&
-          updatedAt > selectedUpdatedAt)
-      ) {
-        selectedAccount = linkedAccount;
-        selectedPriority = rolePriorityValue;
-        selectedUpdatedAt = updatedAt;
-      }
-    }
+      return shouldReplace
+        ? {
+            account: linkedAccount,
+            priority: rolePriorityValue,
+            updatedAt,
+          }
+        : current;
+    }, initialSelection);
 
-    if (!selectedAccount?.accessToken) {
+    if (!selection.account?.accessToken) {
       return null;
     }
 
-    const accessToken = safeDecryptToken(selectedAccount.accessToken, decrypt);
-    const refreshToken = selectedAccount.refreshToken
-      ? safeDecryptToken(selectedAccount.refreshToken, decrypt)
+    const accountProviderId = selection.account.providerId;
+    if (!isOAuthProviderId(accountProviderId)) {
+      return null;
+    }
+
+    const accessToken = safeDecryptToken(
+      selection.account.accessToken,
+      decrypt
+    );
+    const refreshToken = selection.account.refreshToken
+      ? safeDecryptToken(selection.account.refreshToken, decrypt)
       : null;
 
     return {
-      id: selectedAccount.id,
-      userId: selectedAccount.userId,
-      providerId: selectedAccount.providerId as OAuthProviderId,
-      accountId: selectedAccount.accountId,
+      id: selection.account.id,
+      userId: selection.account.userId,
+      providerId: accountProviderId,
+      accountId: selection.account.accountId,
       accessToken,
       refreshToken,
-      accessTokenExpiresAt: selectedAccount.accessTokenExpiresAt,
-      refreshTokenExpiresAt: selectedAccount.refreshTokenExpiresAt,
-      scope: selectedAccount.scope,
+      accessTokenExpiresAt: selection.account.accessTokenExpiresAt,
+      refreshTokenExpiresAt: selection.account.refreshTokenExpiresAt,
+      scope: selection.account.scope,
     };
   };
 
@@ -179,7 +200,7 @@ export const createOrganizationStore = (_db: DatabaseClient) => {
       }),
     };
 
-    await _db.update(account).set(updateData).where(eq(account.id, accountId));
+    await db.update(account).set(updateData).where(eq(account.id, accountId));
   };
 
   return {
@@ -193,10 +214,5 @@ export const createOrganizationStore = (_db: DatabaseClient) => {
 const safeDecryptToken = (
   token: string,
   decrypt: (ciphertext: string) => string
-): string => {
-  try {
-    return decrypt(token);
-  } catch {
-    return token;
-  }
-};
+): string =>
+  Result.fromThrowable(decrypt, () => undefined)(token).unwrapOr(token);

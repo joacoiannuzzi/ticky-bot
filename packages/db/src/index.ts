@@ -11,3 +11,4 @@ const dbPath = env.DATABASE_URL.replace(/^file:/, "");
 const client = new Database(dbPath);
 
 export const db = drizzle({ client, schema });
+export type DatabaseClient = typeof db;

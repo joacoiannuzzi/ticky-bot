@@ -17,7 +17,7 @@ function getUserName(
   userId: string
 ): ResultAsync<string | undefined, never> {
   return ResultAsync.fromPromise(client.users.info({ user: userId }), (error) =>
-    createSlackError("Failed to fetch user name", error, { userId })
+    createSlackError(`Failed to fetch user name for ${userId}`, error)
   )
     .map(
       (result) =>
@@ -43,9 +43,10 @@ function getMessagePermalink(
       message_ts: params.messageTs,
     }),
     (error) =>
-      createSlackError("Failed to fetch message permalink", error, {
-        channel: params.channel,
-      })
+      createSlackError(
+        `Failed to fetch message permalink for ${params.channel}`,
+        error
+      )
   )
     .map((result) => result.permalink)
     .orElse((error) => {
@@ -69,9 +70,10 @@ export function getThreadContext(
       ts: event.thread_ts || event.ts,
     }),
     (error) =>
-      createSlackError("Failed to fetch thread context", error, {
-        channel: event.channel,
-      })
+      createSlackError(
+        `Failed to fetch thread context for ${event.channel}`,
+        error
+      )
   ).andThen((replies) => {
     // Fetch user names for all unique users in the thread
     const userIds = new Set(

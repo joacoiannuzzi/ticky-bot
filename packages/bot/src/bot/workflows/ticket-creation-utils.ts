@@ -1,30 +1,57 @@
-import { AppError } from "@bot/utils/errors";
+import {
+  type AppError,
+  createSlackError,
+  getStatusCode as getAppErrorStatusCode,
+  isAppError,
+} from "@bot/utils/errors";
 import type { AppMentionEvent } from "@slack/web-api";
+import { err, ok, type Result } from "neverthrow";
+import { z } from "zod";
 
-export const getTeamIdFromEvent = (event: AppMentionEvent): string => {
+export const getTeamIdFromEvent = (
+  event: AppMentionEvent
+): Result<string, AppError> => {
   const teamId = event.team;
   if (!teamId) {
-    throw new Error("Missing Slack team id for request");
+    return err(createSlackError("Missing Slack team id for request"));
   }
-  return teamId;
+  return ok(teamId);
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+// Schemas for different error shapes
+const errorWithStatusSchema = z.object({
+  status: z.number(),
+});
+
+const errorWithResponseSchema = z.object({
+  response: z.object({
+    status: z.number(),
+  }),
+});
 
 const getStatusCode = (error: unknown): number | null => {
-  if (error instanceof AppError) {
-    return getStatusCode(error.cause);
+  // Handle AppError specially - use type guard and utility
+  if (isAppError(error)) {
+    const statusFromAppError = getAppErrorStatusCode(error);
+    if (statusFromAppError !== undefined) {
+      return statusFromAppError;
+    }
+    // Check cause if present
+    if (error.cause !== undefined) {
+      return getStatusCode(error.cause);
+    }
   }
 
-  if (isRecord(error)) {
-    if (typeof error.status === "number") {
-      return error.status;
-    }
+  // Check for direct status
+  const directStatus = errorWithStatusSchema.safeParse(error);
+  if (directStatus.success) {
+    return directStatus.data.status;
+  }
 
-    if (isRecord(error.response) && typeof error.response.status === "number") {
-      return error.response.status;
-    }
+  // Check for response.status
+  const responseStatus = errorWithResponseSchema.safeParse(error);
+  if (responseStatus.success) {
+    return responseStatus.data.response.status;
   }
 
   return null;

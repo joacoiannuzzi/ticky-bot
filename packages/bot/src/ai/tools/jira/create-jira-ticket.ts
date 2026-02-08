@@ -9,6 +9,7 @@ import { getErrorMessage } from "@bot/utils/errors";
 import type { WebClient } from "@slack/web-api";
 import { asSchema, tool } from "ai";
 import type { Version3Client } from "jira.js";
+import { ResultAsync } from "neverthrow";
 import { z } from "zod";
 import {
   createIssueWithRetry,
@@ -145,51 +146,69 @@ Always check the allowedValues array in getProjectMetadata to use valid values.`
   });
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+// Zod schema for Jira user response
+const jiraUserSchema = z.object({
+  accountId: z.string(),
+});
+
+const fetchAccountId = (
+  jiraClient: Version3Client
+): ResultAsync<string | null, unknown> =>
+  ResultAsync.fromPromise(
+    jiraClient.myself.getCurrentUser(),
+    (error) => error
+  ).map((user) => {
+    const parsed = jiraUserSchema.safeParse(user);
+    if (!parsed.success) {
+      console.warn("Jira current user response missing accountId");
+      return null;
+    }
+    return parsed.data.accountId;
+  });
 
 const getReporterAccountId = async (params: {
   client: Version3Client;
   getClient?: (options?: { forceRefresh?: boolean }) => Promise<Version3Client>;
 }): Promise<string | null> => {
-  const fetchAccountId = async (
-    jiraClient: Version3Client
-  ): Promise<string | null> => {
-    try {
-      const user = await jiraClient.myself.getCurrentUser();
-      if (isRecord(user) && typeof user.accountId === "string") {
-        return user.accountId;
-      }
+  const result = await fetchAccountId(params.client);
 
-      console.warn("Jira current user response missing accountId");
-      return null;
-    } catch (error) {
-      console.error(
-        "Failed to fetch Jira current user:",
-        getErrorMessage(error)
-      );
-      return null;
-    }
-  };
+  if (result.isOk() && result.value) {
+    return result.value;
+  }
 
-  const accountId = await fetchAccountId(params.client);
-  if (accountId || !params.getClient) {
-    return accountId;
+  if (result.isErr()) {
+    console.error(
+      "Failed to fetch Jira current user:",
+      getErrorMessage(result.error)
+    );
+  }
+
+  if (!params.getClient) {
+    return null;
   }
 
   const refreshedClient = await params.getClient({ forceRefresh: true });
-  return fetchAccountId(refreshedClient);
-};
+  const retryResult = await fetchAccountId(refreshedClient);
 
-const isValidReporterField = (value: unknown): boolean => {
-  if (!isRecord(value)) {
-    return false;
+  if (retryResult.isErr()) {
+    console.error(
+      "Failed to fetch Jira current user after refresh:",
+      getErrorMessage(retryResult.error)
+    );
+    return null;
   }
 
-  const accountId = value.accountId;
-  const id = value.id;
-  return typeof accountId === "string" || typeof id === "string";
+  return retryResult.value;
 };
+
+// Zod schema for reporter field
+const reporterFieldSchema = z.union([
+  z.object({ accountId: z.string() }),
+  z.object({ id: z.string() }),
+]);
+
+const isValidReporterField = (value: unknown): boolean =>
+  reporterFieldSchema.safeParse(value).success;
 
 const applyReporterIfRequired = async <
   T extends { customFields?: Record<string, unknown> | undefined },

@@ -2,33 +2,36 @@ import fs from "node:fs";
 import path from "node:path";
 import { createEnv } from "@t3-oss/env-core";
 import dotenv from "dotenv";
+import { Result } from "neverthrow";
 import { z } from "zod";
+
+const safeParsePackageJson = (
+  filePath: string
+): Result<{ workspaces?: unknown }, Error> =>
+  Result.fromThrowable(
+    (): { workspaces?: unknown } =>
+      JSON.parse(fs.readFileSync(filePath, "utf8")),
+    (error) => (error instanceof Error ? error : new Error("Parse failed"))
+  )();
 
 // Find the monorepo root by looking for package.json with workspaces field
 function findMonorepoRoot(startDir: string): string {
-  let currentDir = startDir;
+  const packageJsonPath = path.join(startDir, "package.json");
 
-  while (currentDir !== path.dirname(currentDir)) {
-    const packageJsonPath = path.join(currentDir, "package.json");
-
-    if (fs.existsSync(packageJsonPath)) {
-      try {
-        const packageJson = JSON.parse(
-          fs.readFileSync(packageJsonPath, "utf8")
-        );
-        if (packageJson.workspaces) {
-          return currentDir;
-        }
-      } catch {
-        // Continue searching if we can't parse the file
-      }
+  if (fs.existsSync(packageJsonPath)) {
+    const parseResult = safeParsePackageJson(packageJsonPath);
+    if (parseResult.isOk() && parseResult.value.workspaces) {
+      return startDir;
     }
-
-    currentDir = path.dirname(currentDir);
+    // Continue searching if we can't parse the file or no workspaces
   }
 
-  // Fallback to cwd if we can't find the root
-  return process.cwd();
+  const parentDir = path.dirname(startDir);
+  if (startDir === parentDir) {
+    return process.cwd();
+  }
+
+  return findMonorepoRoot(parentDir);
 }
 
 // Load .env from the monorepo root

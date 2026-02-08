@@ -9,9 +9,12 @@ export interface DetailItem {
   value: string;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
 export const normalizeAccounts = (accounts: unknown): ProviderAccount[] => {
-  if (accounts && typeof accounts === "object" && "data" in accounts) {
-    const data = (accounts as { data?: unknown }).data;
+  if (isRecord(accounts) && "data" in accounts) {
+    const data = accounts.data;
     if (Array.isArray(data)) {
       return data.filter((account): account is ProviderAccount => {
         if (typeof account !== "object" || account === null) {

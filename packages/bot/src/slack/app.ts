@@ -43,13 +43,12 @@ export function createSlackApp({
 
       const installation = await getInstallation(teamId);
       if (installation?.botToken) {
-        const result: { botToken: string; botUserId?: string } = {
+        return {
           botToken: installation.botToken,
+          ...(installation.botUserId
+            ? { botUserId: installation.botUserId }
+            : {}),
         };
-        if (installation.botUserId) {
-          result.botUserId = installation.botUserId;
-        }
-        return result;
       }
 
       if (botToken) {

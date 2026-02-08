@@ -2,13 +2,13 @@ import type { SlackThread } from "@bot/types";
 import { formatThreadMessages } from "./prompts";
 
 export const createAgentContext = (thread: SlackThread) => {
-  const filesReadState = { count: 0 };
+  const filesReadCountRef = { current: 0 };
 
   const handleFilesRead = (count: number) => {
-    filesReadState.count += count;
+    filesReadCountRef.current += count;
   };
 
-  const getFilesReadCount = () => filesReadState.count;
+  const getFilesReadCount = () => filesReadCountRef.current;
 
   return {
     conversation: formatThreadMessages(thread),

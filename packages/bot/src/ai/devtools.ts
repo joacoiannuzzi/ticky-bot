@@ -7,6 +7,7 @@
 import { devToolsMiddleware } from "@ai-sdk/devtools";
 import { env } from "@ticky-bot/env/server";
 import { type LanguageModel, wrapLanguageModel } from "ai";
+import { Result } from "neverthrow";
 
 /**
  * Check if devtools are enabled by reading from environment
@@ -43,15 +44,20 @@ export function wrapModelWithDevtools(model: LanguageModel): LanguageModel {
     return model;
   }
 
-  try {
-    const wrappedModel = wrapLanguageModel({
-      // @ts-expect-error - Something wrong with the types but it's actually correct
-      model,
-      middleware: devToolsMiddleware(),
-    });
-    return wrappedModel;
-  } catch (error) {
-    console.warn("Failed to wrap model with DevTools:", error);
+  const wrapResult = Result.fromThrowable(
+    () =>
+      wrapLanguageModel({
+        // @ts-expect-error - Something wrong with the types but it's actually correct
+        model,
+        middleware: devToolsMiddleware(),
+      }),
+    (error) => error
+  )();
+
+  if (wrapResult.isErr()) {
+    console.warn("Failed to wrap model with DevTools:", wrapResult.error);
     return model;
   }
+
+  return wrapResult.value;
 }

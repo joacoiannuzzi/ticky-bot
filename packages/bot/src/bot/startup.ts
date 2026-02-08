@@ -6,12 +6,12 @@
 import { startSlackApp } from "@bot/slack/app";
 import type { AppError } from "@bot/utils/errors";
 import type { ResultAsync } from "neverthrow";
-import type { BotState } from "./state";
+import type { BotContext } from "./state";
 
 /**
  * Start the bot
  */
-export function startBot(bot: BotState): ResultAsync<void, AppError> {
+export function startBot(bot: BotContext): ResultAsync<void, AppError> {
   return startSlackApp(bot.slack).map(() => {
     console.log("🚀 Ticky Bot is running!");
     console.log("   Jira: Connected (projects auto-discovered)");

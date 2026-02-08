@@ -7,34 +7,47 @@ import {
   type UIMessage,
   wrapLanguageModel,
 } from "ai";
+import { ResultAsync } from "neverthrow";
+
+const createErrorResponse = (error: unknown): Response => {
+  console.error("AI API error:", error);
+  return new Response(
+    JSON.stringify({ error: "Failed to process AI request" }),
+    {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    }
+  );
+};
 
 export const Route = createFileRoute("/api/ai/$")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        try {
-          const { messages }: { messages: UIMessage[] } = await request.json();
+        const result = await ResultAsync.fromPromise(
+          (async () => {
+            const { messages }: { messages: UIMessage[] } =
+              await request.json();
 
-          const model = wrapLanguageModel({
-            model: google("gemini-2.5-flash"),
-            middleware: devToolsMiddleware(),
-          });
-          const result = streamText({
-            model,
-            messages: await convertToModelMessages(messages),
-          });
+            const model = wrapLanguageModel({
+              model: google("gemini-2.5-flash"),
+              middleware: devToolsMiddleware(),
+            });
 
-          return result.toUIMessageStreamResponse();
-        } catch (error) {
-          console.error("AI API error:", error);
-          return new Response(
-            JSON.stringify({ error: "Failed to process AI request" }),
-            {
-              status: 500,
-              headers: { "Content-Type": "application/json" },
-            }
-          );
-        }
+            const streamResult = streamText({
+              model,
+              messages: await convertToModelMessages(messages),
+            });
+
+            return streamResult.toUIMessageStreamResponse();
+          })(),
+          (error) => error
+        );
+
+        return result.match(
+          (response) => response,
+          (error) => createErrorResponse(error)
+        );
       },
     },
   },

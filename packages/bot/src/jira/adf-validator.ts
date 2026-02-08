@@ -1,6 +1,7 @@
 import Ajv from "ajv-draft-04";
 import addFormats from "ajv-formats";
 import type { Document } from "jira.js/version3/models/document";
+import { z } from "zod";
 import adfSchema from "./adf-schema.json";
 
 const NUMERIC_PATH_REGEX = /^\d+$/;
@@ -13,16 +14,13 @@ interface ValidationErrorWithMessage extends ValidationError {
   message?: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+// Zod schema for traversable node (object or array)
+const recordSchema = z.record(z.string(), z.unknown());
 
-function hasKey<T extends string>(
-  value: object,
-  key: T
-): value is Record<T, unknown> {
-  return key in value;
-}
+const getPropertyValue = (node: unknown, key: string): unknown => {
+  const parsed = recordSchema.safeParse(node);
+  return parsed.success ? parsed.data[key] : undefined;
+};
 
 function findMostProblematicPath(errors: ValidationError[]): string {
   const grouped = Object.groupBy(errors, (err) => err.instancePath);
@@ -41,19 +39,14 @@ function extractNodeAtPath(doc: Document, path: string): unknown {
   const pathParts = path.split("/").filter((p) => p !== "");
 
   return pathParts.reduce<unknown>((node, part) => {
-    if (!(isRecord(node) || Array.isArray(node))) {
-      return node;
-    }
-
+    // Handle array access with numeric index
     if (Array.isArray(node) && NUMERIC_PATH_REGEX.test(part)) {
       return node[Number.parseInt(part, 10)];
     }
 
-    if (isRecord(node) && hasKey(node, part)) {
-      return node[part];
-    }
-
-    return node;
+    // Handle object property access
+    const value = getPropertyValue(node, part);
+    return value !== undefined ? value : node;
   }, doc);
 }
 

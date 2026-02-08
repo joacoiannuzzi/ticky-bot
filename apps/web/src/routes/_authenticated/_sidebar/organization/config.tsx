@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Github, Link2, Settings, Slack } from "lucide-react";
+import { ResultAsync } from "neverthrow";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConnectionCard } from "@/components/connection-card";
 import { RepositoryAccessCard } from "@/components/repository-access-card";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { getErrorMessage } from "@/lib/utils";
 import {
   buildGithubDetails,
   buildJiraDetails,
@@ -15,6 +17,26 @@ import {
   normalizeAccounts,
 } from "@/utils/config-helpers";
 import { client, orpc } from "@/utils/orpc";
+
+const withLoadingState = <T,>(
+  operation: () => Promise<T>,
+  setLoading: (value: boolean) => void,
+  errorMessage: string
+): Promise<T | undefined> => {
+  setLoading(true);
+  return ResultAsync.fromPromise(
+    operation(),
+    (error) => new Error(getErrorMessage(error, errorMessage))
+  )
+    .match(
+      (result) => result,
+      (error) => {
+        toast.error(error.message);
+        return undefined;
+      }
+    )
+    .finally(() => setLoading(false));
+};
 
 export const Route = createFileRoute(
   "/_authenticated/_sidebar/organization/config"
@@ -52,20 +74,15 @@ function OrganizationConfigPage() {
       return;
     }
 
-    setConnecting(true);
-
-    try {
-      await authClient.linkSocial({
-        provider,
-        callbackURL: window.location.href,
-      });
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to start connection"
-      );
-    } finally {
-      setConnecting(false);
-    }
+    await withLoadingState(
+      () =>
+        authClient.linkSocial({
+          provider,
+          callbackURL: window.location.href,
+        }),
+      setConnecting,
+      "Failed to start connection"
+    );
   };
 
   const handleSlackInstall = async () => {
@@ -73,21 +90,14 @@ function OrganizationConfigPage() {
       return;
     }
 
-    setIsSlackInstalling(true);
+    const result = await withLoadingState(
+      () => client.botInstaller.install({ organizationId: activeOrgId }),
+      setIsSlackInstalling,
+      "Failed to start Slack installation"
+    );
 
-    try {
-      const { redirectUrl } = await client.botInstaller.install({
-        organizationId: activeOrgId,
-      });
-      window.location.href = redirectUrl;
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to start Slack installation"
-      );
-    } finally {
-      setIsSlackInstalling(false);
+    if (result?.redirectUrl) {
+      window.location.href = result.redirectUrl;
     }
   };
 
@@ -96,19 +106,14 @@ function OrganizationConfigPage() {
       return;
     }
 
-    setIsSlackDisconnecting(true);
+    const result = await withLoadingState(
+      () => client.botInstaller.disconnect({ organizationId: activeOrgId }),
+      setIsSlackDisconnecting,
+      "Failed to disconnect Slack"
+    );
 
-    try {
-      const { redirectUrl } = await client.botInstaller.disconnect({
-        organizationId: activeOrgId,
-      });
-      window.location.href = redirectUrl;
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to disconnect Slack"
-      );
-    } finally {
-      setIsSlackDisconnecting(false);
+    if (result?.redirectUrl) {
+      window.location.href = result.redirectUrl;
     }
   };
 

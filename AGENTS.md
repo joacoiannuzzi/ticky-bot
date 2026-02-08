@@ -7,8 +7,27 @@ This project uses **Ultracite**, a zero-config preset that enforces strict code 
 - **Format code**: `bun x ultracite fix`
 - **Check for issues**: `bun x ultracite check`
 - **Diagnose setup**: `bun x ultracite doctor`
+- **Run all checks**: `bun run check`
 
 Biome (the underlying engine) provides robust linting and formatting. Most issues are automatically fixable.
+
+### Automated Code Quality Scripts
+
+The following scripts enforce code conventions:
+
+| Script | Command | What it checks |
+|--------|---------|----------------|
+| Type checking | `bun run check-types` | TypeScript compilation errors |
+| Linting | `bun run lint` | Biome/Ultracite linting rules |
+| Immutability | `bun run check:immutable` | Disallows `let`/`var`, mutations |
+| Code style | `bun run check:code-style` | Combined check for patterns below |
+
+The `check:code-style` script (in `scripts/checks/`) enforces:
+- **no-casts**: Disallows type assertions (`as Type`) except `as const`
+- **no-switch**: Disallows switch statements (use `ts-pattern`)
+- **no-try-catch**: Disallows try-catch blocks (use `neverthrow`)
+
+Run `bun run check` to execute all checks at once.
 
 ---
 
@@ -111,10 +130,20 @@ These rules apply to all `*.ts` and `*.tsx` files. If they conflict with general
 
 - Always specify function parameter and return types
 - Never use `any`; use `unknown` only with narrowing
-- Avoid type assertions (`as Type`); use type guards and type narrowing instead
-- Implement proper runtime type guards
+- Never use type assertions (`as Type`); use type guards and type narrowing instead
+- Implement proper runtime type guards (e.g., `isAppError()`, `isJiraApiError()`)
 - Use Zod schemas to validate external data (API responses, user input)
 - Use `as const` for immutable literal types
+
+```typescript
+// Bad - type assertion
+const status = getAppErrorStatusCode(error as AppError);
+
+// Good - type guard
+if (isAppError(error)) {
+  const status = getAppErrorStatusCode(error); // error is narrowed to AppError
+}
+```
 
 ### Immutability
 
@@ -136,12 +165,104 @@ These rules apply to all `*.ts` and `*.tsx` files. If they conflict with general
 
 - Use `Result<T, E>` and `ResultAsync<T, E>` for all error handling
 - Never use `try-catch` blocks
-- Define explicit error types (use `AppError` from `@/utils/errors`)
+- Define explicit error types (use `AppError` from `@bot/utils/errors`)
 - Chain operations with `map`, `mapErr`, `andThen`, `orElse`
 - Handle errors explicitly with `isErr()` checks or `orElse()`
 - Convert promises with `ResultAsync.fromPromise()` or `Result.fromThrowable()`
 - Combine async results with `ResultAsync.combine()`
 - Use `ResultAsync.fromSafePromise()` for promises that never reject
+
+### Typed Error System (Discriminated Unions)
+
+Use discriminated unions for errors, not classes. Each error type has its own typed fields:
+
+```typescript
+// Error types use _tag for discrimination
+interface JiraApiError {
+  readonly _tag: "JiraApiError";
+  readonly message: string;
+  readonly cause?: Error;        // typed as Error, not unknown
+  readonly statusCode?: number;  // type-specific field
+  readonly errors?: readonly string[];
+}
+
+// Union of all error types
+type AppError =
+  | SlackApiError
+  | GitHubApiError
+  | JiraApiError
+  | ConfigError
+  | ValidationError;
+```
+
+- Use `createSlackError()`, `createJiraError()`, etc. to construct errors
+- Use `isAppError()` type guard to check if an unknown value is an AppError
+- Use `isJiraApiError()`, `isSlackApiError()`, etc. for narrowing specific types
+- Use `getStatusCode()`, `toDetailedMessage()` utilities for common operations
+
+### Pattern Matching with ts-pattern
+
+Always use `ts-pattern` instead of switch statements for exhaustive pattern matching:
+
+```typescript
+// Bad - switch statement
+switch (error._tag) {
+  case "JiraApiError":
+    return error.statusCode;
+  default:
+    return undefined;
+}
+
+// Good - ts-pattern
+import { match, P } from "ts-pattern";
+
+match(error)
+  .with({ _tag: "JiraApiError" }, (e) => e.statusCode)
+  .with({ _tag: "UnauthorizedError" }, (e) => e.statusCode)
+  .otherwise(() => undefined);
+```
+
+Use `ts-pattern` for:
+- Exhaustive matching on discriminated unions
+- Complex conditional logic
+- Type narrowing in expressions
+
+Use `P.when()` for custom predicates:
+
+```typescript
+match(error)
+  .with(
+    { _tag: "JiraApiError", errors: P.when((e) => e && e.length > 0) },
+    (e) => `Errors: ${e.errors?.join(", ")}`
+  )
+  .otherwise(() => undefined);
+```
+
+### Zod vs ts-pattern Usage
+
+**Zod** - For validating unknown/external data:
+- API responses
+- User input
+- Database results
+- JSON parsing
+
+**ts-pattern** - For matching already-typed data:
+- Discriminated unions (like `AppError`)
+- Exhaustive pattern matching
+- Complex conditionals on known types
+- Type narrowing in expressions
+
+```typescript
+// Zod: Parse unknown external data
+const userSchema = z.object({ id: z.string(), name: z.string() });
+const result = userSchema.safeParse(apiResponse);
+
+// ts-pattern: Match on typed discriminated union
+match(appError)
+  .with({ _tag: "JiraApiError" }, handleJiraError)
+  .with({ _tag: "SlackApiError" }, handleSlackError)
+  .exhaustive();
+```
 
 ### Code Organization
 
@@ -191,8 +312,8 @@ async function fetchUser(id: string) {
 
 ```typescript
 import { z } from "zod";
-import { ResultAsync, ok, type Result } from "neverthrow";
-import { AppError, createApiError } from "@/utils/errors";
+import { ResultAsync, ok, err, type Result } from "neverthrow";
+import { type AppError, createConfigError, createValidationError } from "@bot/utils/errors";
 
 const userSchema = z.object({
   id: z.string(),
@@ -204,17 +325,14 @@ type User = z.infer<typeof userSchema>;
 function fetchUser(id: string): ResultAsync<User, AppError> {
   return ResultAsync.fromPromise(
     api.get(`/users/${id}`),
-    (error) => createApiError("Failed to fetch user", error)
+    (error) => createConfigError(`Failed to fetch user ${id}`, error)
   ).andThen((response) => validateUser(response.data));
 }
 
 function validateUser(data: unknown): Result<User, AppError> {
   const result = userSchema.safeParse(data);
   if (!result.success) {
-    return ResultAsync.fromPromise(
-      Promise.reject(createApiError("Invalid user data", result.error)),
-      (error) => error as AppError
-    );
+    return err(createValidationError("Invalid user data"));
   }
   return ok(result.data);
 }

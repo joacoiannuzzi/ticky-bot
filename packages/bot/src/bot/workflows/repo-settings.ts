@@ -3,7 +3,7 @@
  * Currently redirects to web dashboard for configuration
  */
 
-import type { BotState } from "@bot/bot/state";
+import type { BotContext } from "@bot/bot/state";
 import type { AppError } from "@bot/utils/errors";
 import { createSlackError } from "@bot/utils/errors";
 import type {
@@ -12,7 +12,7 @@ import type {
   SlackOptionsMiddlewareArgs,
   SlackViewMiddlewareArgs,
 } from "@slack/bolt";
-import { ResultAsync } from "neverthrow";
+import { errAsync, ResultAsync } from "neverthrow";
 import {
   CONFIGURE_REPOS_ACTION,
   ORG_SELECT_ACTION,
@@ -21,42 +21,38 @@ import {
 } from "./repo-settings-constants";
 
 export const handleOpenRepoSettings = (
-  bot: BotState,
+  bot: BotContext,
   args: SlackActionMiddlewareArgs & AllMiddlewareArgs
 ): ResultAsync<void, AppError> =>
-  ResultAsync.fromPromise(
-    (async () => {
-      await args.ack();
+  ResultAsync.fromPromise(args.ack(), (error) =>
+    createSlackError("Failed to acknowledge action", error)
+  ).andThen(() => {
+    const teamId = args.body.team?.id ?? args.body.user?.team_id;
+    if (!teamId) {
+      return errAsync(createSlackError("Missing Slack team id"));
+    }
 
-      const teamId = args.body.team?.id ?? args.body.user?.team_id;
-      if (!teamId) {
-        throw new Error("Missing Slack team id");
-      }
-
-      const org = await bot.db.getOrganizationBySlackTeam(teamId);
+    return ResultAsync.fromPromise(
+      bot.db.getOrganizationBySlackTeam(teamId),
+      (error) => createSlackError("Failed to fetch organization", error)
+    ).andThen((org) => {
       const dashboardUrl = bot.config.webUrl
         ? `${bot.config.webUrl}/organization/settings`
         : "the web dashboard";
 
-      if (!org) {
-        await args.respond({
-          text: `This workspace is not linked to an organization. Please configure via ${dashboardUrl}.`,
-          response_type: "ephemeral",
-        });
-        return;
-      }
+      const message = org
+        ? `Repository settings are now managed via the web dashboard.\n\nVisit ${bot.config.webUrl ? `<${dashboardUrl}|organization settings>` : dashboardUrl} to configure allowed repositories.`
+        : `This workspace is not linked to an organization. Please configure via ${dashboardUrl}.`;
 
-      // Redirect to web dashboard for repo settings
-      await args.respond({
-        text: `Repository settings are now managed via the web dashboard.\n\nVisit ${bot.config.webUrl ? `<${dashboardUrl}|organization settings>` : dashboardUrl} to configure allowed repositories.`,
-        response_type: "ephemeral",
-      });
-    })(),
-    (error) => createSlackError("Failed to handle repo settings", error)
-  );
+      return ResultAsync.fromPromise(
+        args.respond({ text: message, response_type: "ephemeral" }),
+        (error) => createSlackError("Failed to send response", error)
+      ).map(() => undefined);
+    });
+  });
 
 export const handleRepoSettingsOptions = (
-  _bot: BotState,
+  _bot: BotContext,
   args: SlackOptionsMiddlewareArgs<"block_suggestion"> & AllMiddlewareArgs
 ): ResultAsync<void, AppError> =>
   ResultAsync.fromPromise(
@@ -68,7 +64,7 @@ export const handleRepoSettingsOptions = (
   );
 
 export const handleRepoSettingsSubmit = (
-  _bot: BotState,
+  _bot: BotContext,
   args: SlackViewMiddlewareArgs & AllMiddlewareArgs
 ): ResultAsync<void, AppError> =>
   ResultAsync.fromPromise(

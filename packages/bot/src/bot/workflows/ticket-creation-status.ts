@@ -1,3 +1,4 @@
+import type { ReactionTracker } from "@bot/bot/state/runtime.mutable";
 import {
   deleteStatusMessage,
   postStatusMessage,
@@ -10,6 +11,7 @@ import {
 import type { AppMentionEvent, WebClient } from "@slack/web-api";
 
 export const clearStatusMessage = async (
+  tracker: ReactionTracker,
   client: WebClient,
   channel: string,
   messageTs?: string
@@ -18,7 +20,7 @@ export const clearStatusMessage = async (
     return;
   }
 
-  await stopClockReactionInterval(client, channel, messageTs);
+  await stopClockReactionInterval(tracker, client, channel, messageTs);
   const deleteResult = await deleteStatusMessage(client, channel, messageTs);
   if (deleteResult.isErr()) {
     console.error("Failed to delete status message:", deleteResult.error);
@@ -26,6 +28,7 @@ export const clearStatusMessage = async (
 };
 
 export const createStatusUpdater = async (params: {
+  tracker: ReactionTracker;
   client: WebClient;
   event: AppMentionEvent;
 }): Promise<{
@@ -50,6 +53,7 @@ export const createStatusUpdater = async (params: {
 
   if (statusMessageTs) {
     await startClockReactionInterval(
+      params.tracker,
       params.client,
       params.event.channel,
       statusMessageTs

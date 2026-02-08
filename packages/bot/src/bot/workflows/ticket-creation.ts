@@ -11,11 +11,14 @@ import {
   createSlackError,
   getErrorMessage,
 } from "@bot/utils/errors";
+import type { Octokit } from "@octokit/rest";
 import type { AppMentionEvent, WebClient } from "@slack/web-api";
-import { ResultAsync } from "neverthrow";
-import { cancelAgent, registerAgent, unregisterAgent } from "../agent-tracker";
-import type { BotState } from "../state";
-import { normalizeJiraClientResult } from "../state/clients";
+import { err, errAsync, okAsync, ResultAsync } from "neverthrow";
+import type { BotContext } from "../state";
+import {
+  type JiraClientResult,
+  normalizeJiraClientResult,
+} from "../state/clients";
 import { getHelpMessage } from "./help";
 import {
   showCancelled,
@@ -36,223 +39,303 @@ import {
 } from "./ticket-creation-status";
 import { getTeamIdFromEvent } from "./ticket-creation-utils";
 
-const runTicketRequest = async (params: {
-  bot: BotState;
-  event: AppMentionEvent;
-  client: WebClient;
-  teamId: string;
-  statusMessageTs: string | undefined;
-  updateStatus: (text: string) => Promise<void>;
-  abortController: AbortController;
-  isCancelled: () => Promise<boolean>;
-  assertNotCancelled: () => Promise<void>;
-  clearCancellation: () => Promise<void>;
-}): Promise<void> => {
-  try {
-    await params.assertNotCancelled();
+interface TicketRequestParams {
+  readonly bot: BotContext;
+  readonly event: AppMentionEvent;
+  readonly client: WebClient;
+  readonly teamId: string;
+  readonly statusMessageTs: string | undefined;
+  readonly updateStatus: (text: string) => Promise<void>;
+  readonly abortController: AbortController;
+  readonly isCancelled: () => Promise<boolean>;
+  readonly assertNotCancelled: () => Promise<void>;
+  readonly clearCancellation: () => Promise<void>;
+}
 
-    const threadResult = await getThreadContext(params.client, params.event);
-    if (threadResult.isErr()) {
-      throw threadResult.error;
-    }
-    const thread = threadResult.value;
-    console.log(`   Found ${thread.messages.length} messages in thread`);
+const checkCancellation = (
+  params: TicketRequestParams
+): ResultAsync<void, AppError> =>
+  ResultAsync.fromPromise(params.assertNotCancelled(), (e) =>
+    createSlackError("Operation cancelled", e)
+  );
 
-    const githubClient = await params.bot.getGitHubClient(params.teamId);
-    const jiraClientResult = normalizeJiraClientResult(
-      await params.bot.getJiraClient(params.teamId),
-      params.bot.config.jira.basic?.host
+const checkIfCancelledAfterError =
+  (params: TicketRequestParams) =>
+  (error: AppError): ResultAsync<void, AppError> =>
+    ResultAsync.fromSafePromise(params.isCancelled()).andThen(
+      (wasCancelled) => {
+        if (params.abortController.signal.aborted || wasCancelled) {
+          console.log("🛑 Agent was cancelled");
+          return err(
+            createSlackError("Agent was cancelled", new AgentCancelledError())
+          );
+        }
+        return err(error);
+      }
     );
 
-    const reposToExplore = await loadRepositoriesForRequest({
-      bot: params.bot,
-      teamId: params.teamId,
+const cleanupOnError =
+  (params: TicketRequestParams) =>
+  (error: AppError): ResultAsync<void, AppError> =>
+    ResultAsync.fromSafePromise(
+      params.updateStatus("❌ Failed to create ticket.")
+    )
+      .andThen(() =>
+        ResultAsync.fromSafePromise(
+          clearStatusMessage(
+            params.bot.runtime.reactions,
+            params.client,
+            params.event.channel,
+            params.statusMessageTs
+          )
+        )
+      )
+      .andThen(() => err(error));
+
+const loadClients = (
+  params: TicketRequestParams
+): ResultAsync<
+  {
+    readonly githubClient: Octokit;
+    readonly jiraClientResult: JiraClientResult;
+  },
+  AppError
+> =>
+  params.bot.getGitHubClient(params.teamId).andThen((githubClient) =>
+    params.bot.getJiraClient(params.teamId).map((jiraClient) => ({
       githubClient,
-      updateStatus: params.updateStatus,
-    });
+      jiraClientResult: normalizeJiraClientResult(
+        jiraClient,
+        params.bot.config.jira.basic?.host
+      ),
+    }))
+  );
 
-    await params.updateStatus(
-      ":hourglass_flowing_sand: Loading Jira projects..."
-    );
-
-    console.log("📋 Fetching available projects from Jira...");
-    const {
-      jiraClient: resolvedJiraClientResult,
-      projects: availableProjects,
-    } = await fetchProjectsWithRefresh({
-      bot: params.bot,
-      teamId: params.teamId,
-      jiraClient: jiraClientResult,
-    });
-    const resolvedJiraClient = resolvedJiraClientResult.client;
-    const resolvedJiraSiteUrl = resolvedJiraClientResult.siteUrl;
-
-    console.log("🤖 AI agent analyzing conversation and creating ticket...");
-
-    const agentResult = await generateTicketWithAgent(
-      params.bot.ai,
-      githubClient,
-      resolvedJiraClient,
-      thread,
-      reposToExplore,
-      availableProjects,
-      params.client,
-      params.event.channel,
-      params.event.ts,
-      resolvedJiraSiteUrl,
-      params.statusMessageTs,
-      (options) =>
-        params.bot
-          .getJiraClient(params.teamId, options)
-          .then((result) => result.client),
-      params.abortController.signal
-    );
-
-    unregisterAgent(params.event.ts);
-
-    if (agentResult.isErr()) {
-      throw agentResult.error;
-    }
-
-    const result = agentResult.value;
-
-    if (!result.issue) {
-      await clearStatusMessage(
+const handleTicketResult = (
+  params: TicketRequestParams,
+  result: {
+    readonly issue: { readonly key: string; readonly self: string } | null;
+  }
+): ResultAsync<void, AppError> => {
+  if (!result.issue) {
+    return ResultAsync.fromSafePromise(
+      clearStatusMessage(
+        params.bot.runtime.reactions,
         params.client,
         params.event.channel,
         params.statusMessageTs
-      );
-      return;
-    }
-
-    console.log(`\n${"=".repeat(80)}`);
-    console.log("✅ TICKET CREATED");
-    console.log("=".repeat(80));
-    console.log(`\n🎫 Ticket: ${result.issue.key}`);
-    console.log(`🔗 URL: ${result.issue.self}`);
-    console.log(`\n${"=".repeat(80)}\n`);
-
-    await clearStatusMessage(
-      params.client,
-      params.event.channel,
-      params.statusMessageTs
+      )
     );
-
-    console.log("✅ Ticket created successfully!");
-  } catch (error) {
-    unregisterAgent(params.event.ts);
-
-    const wasCancelled =
-      params.abortController.signal.aborted || (await params.isCancelled());
-    if (wasCancelled) {
-      console.log("🛑 Agent was cancelled");
-      throw new AgentCancelledError();
-    }
-
-    await params.updateStatus("❌ Failed to create ticket.");
-    await clearStatusMessage(
-      params.client,
-      params.event.channel,
-      params.statusMessageTs
-    );
-    throw error;
-  } finally {
-    await params.clearCancellation();
   }
+
+  console.log(`\n${"=".repeat(80)}`);
+  console.log("✅ TICKET CREATED");
+  console.log("=".repeat(80));
+  console.log(`\n🎫 Ticket: ${result.issue.key}`);
+  console.log(`🔗 URL: ${result.issue.self}`);
+  console.log(`\n${"=".repeat(80)}\n`);
+
+  return ResultAsync.fromSafePromise(
+    clearStatusMessage(
+      params.bot.runtime.reactions,
+      params.client,
+      params.event.channel,
+      params.statusMessageTs
+    )
+  ).map(() => {
+    console.log("✅ Ticket created successfully!");
+    return undefined;
+  });
 };
 
-const handleHelpRequest = async (
+const runTicketWorkflow = (
+  params: TicketRequestParams
+): ResultAsync<void, AppError> =>
+  checkCancellation(params)
+    .andThen(() => getThreadContext(params.client, params.event))
+    .andThen((thread) => {
+      console.log(`   Found ${thread.messages.length} messages in thread`);
+      return loadClients(params).map((clients) => ({ thread, ...clients }));
+    })
+    .andThen(({ thread, githubClient, jiraClientResult }) =>
+      ResultAsync.fromSafePromise(
+        loadRepositoriesForRequest({
+          bot: params.bot,
+          teamId: params.teamId,
+          githubClient,
+          updateStatus: params.updateStatus,
+        })
+      ).map((reposToExplore) => ({
+        thread,
+        githubClient,
+        jiraClientResult,
+        reposToExplore,
+      }))
+    )
+    .andThen((ctx) =>
+      ResultAsync.fromSafePromise(
+        params.updateStatus(":hourglass_flowing_sand: Loading Jira projects...")
+      ).map(() => ctx)
+    )
+    .andThen(({ thread, githubClient, jiraClientResult, reposToExplore }) => {
+      console.log("📋 Fetching available projects from Jira...");
+      return fetchProjectsWithRefresh({
+        bot: params.bot,
+        teamId: params.teamId,
+        jiraClient: jiraClientResult,
+      }).map(({ jiraClient, projects }) => ({
+        thread,
+        githubClient,
+        jiraClient,
+        reposToExplore,
+        availableProjects: projects,
+      }));
+    })
+    .andThen((ctx) => {
+      console.log("🤖 AI agent analyzing conversation and creating ticket...");
+      return ResultAsync.fromSafePromise(
+        generateTicketWithAgent(
+          params.bot.ai,
+          ctx.githubClient,
+          ctx.jiraClient.client,
+          ctx.thread,
+          ctx.reposToExplore,
+          ctx.availableProjects,
+          params.client,
+          params.event.channel,
+          params.event.ts,
+          ctx.jiraClient.siteUrl,
+          params.statusMessageTs,
+          async (options) => {
+            const result = await params.bot.getJiraClient(
+              params.teamId,
+              options
+            );
+            if (result.isErr()) {
+              throw result.error;
+            }
+            return result.value.client;
+          },
+          params.abortController.signal
+        )
+      );
+    })
+    .andThen((agentResult) => {
+      params.bot.runtime.unregisterAgent(params.event.ts);
+      return agentResult;
+    })
+    .andThen((result) => handleTicketResult(params, result));
+
+const runTicketRequest = (
+  params: TicketRequestParams
+): ResultAsync<void, AppError> => {
+  const workflow = runTicketWorkflow(params).orElse((error) => {
+    params.bot.runtime.unregisterAgent(params.event.ts);
+    return checkIfCancelledAfterError(params)(error).orElse(
+      cleanupOnError(params)
+    );
+  });
+
+  // Ensure clearCancellation is always called (finally equivalent)
+  return workflow
+    .andThen(() => ResultAsync.fromSafePromise(params.clearCancellation()))
+    .orElse((error) =>
+      ResultAsync.fromSafePromise(params.clearCancellation()).andThen(() =>
+        err(error)
+      )
+    );
+};
+
+const handleHelpRequest = (
   client: WebClient,
   event: AppMentionEvent
-): Promise<boolean> => {
+): ResultAsync<boolean, AppError> => {
   const mentionText = event.text.trim().toLowerCase();
   if (mentionText !== "help") {
-    return false;
+    return okAsync(false);
   }
 
-  const helpResult = await postMessage(
-    client,
-    event.channel,
-    getHelpMessage(),
-    {
-      threadTs: event.ts,
-    }
-  );
-  if (helpResult.isErr()) {
-    throw helpResult.error;
-  }
-
-  return true;
+  return postMessage(client, event.channel, getHelpMessage(), {
+    threadTs: event.ts,
+  }).map(() => true);
 };
 
-const handleTicketRequest = async (
-  bot: BotState,
+const handleTicketRequest = (
+  bot: BotContext,
   event: AppMentionEvent,
   client: WebClient
-): Promise<void> => {
+): ResultAsync<void, AppError> => {
   console.log("📥 Processing ticket request...");
 
-  cancelAgent(event.ts);
+  bot.runtime.cancelAgent(event.ts);
 
-  const helpHandled = await handleHelpRequest(client, event);
-  if (helpHandled) {
-    return;
-  }
+  return handleHelpRequest(client, event).andThen((helpHandled) => {
+    if (helpHandled) {
+      return okAsync(undefined);
+    }
 
-  const abortController = registerAgent(event.ts);
-  const { statusMessageTs, updateStatus } = await createStatusUpdater({
-    client,
-    event,
-  });
-  const teamId = getTeamIdFromEvent(event);
-  const cancellationGuard = await createCancellationGuard({
-    bot,
-    event,
-    teamId,
-  });
+    const abortController = bot.runtime.registerAgent(event.ts);
+    const teamIdResult = getTeamIdFromEvent(event);
+    if (teamIdResult.isErr()) {
+      return errAsync(teamIdResult.error);
+    }
+    const teamId = teamIdResult.value;
 
-  await runTicketRequest({
-    bot,
-    event,
-    client,
-    teamId,
-    statusMessageTs,
-    updateStatus,
-    abortController,
-    isCancelled: cancellationGuard.isCancelled,
-    assertNotCancelled: cancellationGuard.assertNotCancelled,
-    clearCancellation: cancellationGuard.clear,
+    return ResultAsync.fromSafePromise(
+      createStatusUpdater({
+        tracker: bot.runtime.reactions,
+        client,
+        event,
+      })
+    )
+      .andThen(({ statusMessageTs, updateStatus }) =>
+        ResultAsync.fromSafePromise(
+          createCancellationGuard({ bot, event, teamId })
+        ).map((cancellationGuard) => ({
+          statusMessageTs,
+          updateStatus,
+          cancellationGuard,
+        }))
+      )
+      .andThen(({ statusMessageTs, updateStatus, cancellationGuard }) =>
+        runTicketRequest({
+          bot,
+          event,
+          client,
+          teamId,
+          statusMessageTs,
+          updateStatus,
+          abortController,
+          isCancelled: cancellationGuard.isCancelled,
+          assertNotCancelled: cancellationGuard.assertNotCancelled,
+          clearCancellation: cancellationGuard.clear,
+        })
+      );
   });
 };
 
 export const handleTicketRequestWithReactions = (
-  bot: BotState,
+  bot: BotContext,
   event: AppMentionEvent,
   client: WebClient
 ): ResultAsync<void, AppError> =>
   ResultAsync.fromPromise(
     showProcessing(client, event.channel, event.ts),
     (error) =>
-      createSlackError("Failed to show processing indicator", error, {
-        channel: event.channel,
-      })
-  )
-    .andThen(() =>
-      ResultAsync.fromPromise(
-        handleTicketRequest(bot, event, client),
-        (error) =>
-          error instanceof Error
-            ? createSlackError(error.message, error)
-            : createSlackError("Unknown error during ticket creation", error)
+      createSlackError(
+        `Failed to show processing indicator in ${event.channel}`,
+        error
       )
-    )
+  )
+    .andThen(() => handleTicketRequest(bot, event, client))
     .andThen(() =>
       ResultAsync.fromPromise(
         showCompletion(client, event.channel, event.ts),
         (error) =>
-          createSlackError("Failed to show completion indicator", error, {
-            channel: event.channel,
-          })
+          createSlackError(
+            `Failed to show completion indicator in ${event.channel}`,
+            error
+          )
       )
     )
     .orElse((error) => {

@@ -8,7 +8,17 @@ import type { AppError } from "@bot/utils/errors";
 import { createGitHubError, getErrorMessage } from "@bot/utils/errors";
 import type { Octokit } from "@octokit/rest";
 import { ResultAsync } from "neverthrow";
+import { z } from "zod";
 import { getDefaultBranch } from "./cache";
+
+// Zod schema for GitHub file content response
+const githubFileContentSchema = z.object({
+  content: z.string(),
+  path: z.string(),
+  size: z.number(),
+  html_url: z.string().optional(),
+  sha: z.string().optional(),
+});
 
 /**
  * Fetch specific files by their paths
@@ -34,30 +44,36 @@ export function getFilesByPaths(
           path,
           ref: targetBranch,
         }),
-        (error) => createGitHubError(`Failed to fetch ${path}`, error, { path })
+        (error) => createGitHubError(`Failed to fetch ${path}`, error)
       )
         .map((response) => {
-          const { data } = response;
-          if (
-            !Array.isArray(data) &&
-            "content" in data &&
-            data.content &&
-            typeof data.path === "string" &&
-            typeof data.size === "number"
-          ) {
-            const content = Buffer.from(data.content, "base64").toString(
-              "utf-8"
-            );
-            const result: SearchResult = {
-              path: data.path,
-              content,
-              size: data.size,
-              url: typeof data.html_url === "string" ? data.html_url : "",
-              ...(typeof data.sha === "string" && { sha: data.sha }),
-            };
-            return result;
+          if (Array.isArray(response.data)) {
+            return null;
           }
-          return null;
+
+          const parsed = githubFileContentSchema.safeParse(response.data);
+          if (!parsed.success) {
+            return null;
+          }
+
+          const {
+            content: base64Content,
+            path: filePath,
+            size,
+            html_url,
+            sha,
+          } = parsed.data;
+          const content = Buffer.from(base64Content, "base64").toString(
+            "utf-8"
+          );
+          const result: SearchResult = {
+            path: filePath,
+            content,
+            size,
+            url: html_url ?? "",
+            ...(sha && { sha }),
+          };
+          return result;
         })
         .orElse((error) => {
           console.log(
