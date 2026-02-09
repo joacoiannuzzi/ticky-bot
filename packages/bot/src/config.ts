@@ -10,14 +10,15 @@ import type { BotConfig } from "./types";
  * Load and validate configuration from environment variables
  */
 export function loadConfig(): BotConfig {
+  // Support legacy OPENROUTER_API_KEY for backwards compatibility
+  const aiApiKey = env.AI_API_KEY ?? env.OPENROUTER_API_KEY;
+
   return {
     slack: {
       appToken: env.SLACK_APP_TOKEN,
       signingSecret: env.SLACK_SIGNING_SECRET,
     },
     github: {
-      repos: env.GITHUB_REPOS,
-      organizations: env.GITHUB_ORGS,
       token: env.GITHUB_TOKEN,
     },
     jira: {
@@ -31,7 +32,8 @@ export function loadConfig(): BotConfig {
           : undefined,
     },
     ai: {
-      apiKey: env.OPENROUTER_API_KEY,
+      provider: env.AI_PROVIDER,
+      apiKey: aiApiKey,
       model: env.AI_MODEL,
     },
   };

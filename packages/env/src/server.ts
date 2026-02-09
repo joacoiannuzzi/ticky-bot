@@ -38,56 +38,21 @@ function findMonorepoRoot(startDir: string): string {
 const monorepoRoot = findMonorepoRoot(process.cwd());
 dotenv.config({ path: path.join(monorepoRoot, ".env") });
 
-const githubRepoSchema = z
-  .string()
-  .regex(/^[^/]+\/[^/]+$/, "Must be in format: owner/repo")
-  .transform((value) => {
-    const [owner, repo] = value.split("/");
-    if (!(owner && repo)) {
-      throw new Error(`Invalid repo format: ${value}`);
-    }
-    return { owner: owner.trim(), repo: repo.trim() };
-  });
-
-const githubReposSchema = z
-  .string()
-  .optional()
-  .transform((value) => {
-    if (!value) {
-      return undefined;
-    }
-    const repos = value
-      .split(",")
-      .map((repo) => repo.trim())
-      .filter((repo) => repo.length > 0);
-    return repos.length > 0 ? repos : undefined;
-  })
-  .pipe(z.array(githubRepoSchema).optional());
-
-const githubOrgsSchema = z
-  .string()
-  .optional()
-  .transform((value) => {
-    if (!value) {
-      return undefined;
-    }
-    const orgs = value
-      .split(",")
-      .map((org) => org.trim())
-      .filter((org) => org.length > 0);
-    return orgs.length > 0 ? orgs : undefined;
-  });
-
 // Resolve relative SQLite paths to the monorepo root
 const databaseUrlSchema = z
   .string()
   .min(1)
+  .default("local.db")
   .transform((url) => {
     if (url.startsWith("file:")) {
       const dbPath = url.slice(5);
       if (!path.isAbsolute(dbPath)) {
         return `file:${path.join(monorepoRoot, dbPath)}`;
       }
+    }
+    // Bare filename without file: prefix — treat as relative SQLite path
+    if (!(url.includes("://") || url.startsWith("file:"))) {
+      return `file:${path.join(monorepoRoot, url)}`;
     }
     return url;
   });
@@ -119,15 +84,16 @@ const env = createEnv({
       .default("read:jira-user read:jira-work write:jira-work offline_access"),
 
     GITHUB_TOKEN: z.string().trim().min(1).optional(),
-    GITHUB_REPOS: githubReposSchema,
-    GITHUB_ORGS: githubOrgsSchema,
 
     JIRA_HOST: z.url().optional(),
     JIRA_EMAIL: z.string().trim().email().optional(),
     JIRA_API_TOKEN: z.string().trim().min(1).optional(),
 
-    OPENROUTER_API_KEY: z.string().min(1),
+    AI_PROVIDER: z.enum(["openrouter", "openai"]).default("openrouter"),
+    AI_API_KEY: z.string().min(1).optional(),
     AI_MODEL: z.string().optional(),
+    // Legacy: kept for backwards compatibility
+    OPENROUTER_API_KEY: z.string().min(1).optional(),
   },
   runtimeEnv: process.env,
   emptyStringAsUndefined: true,

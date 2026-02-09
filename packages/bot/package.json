@@ -3,20 +3,19 @@
   "type": "module",
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
       "default": "./src/index.ts"
     },
     "./*": {
       "default": "./src/*.ts"
     }
   },
-  "types": "./src/index.d.ts",
   "scripts": {
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
     "@ai-sdk/devtools": "catalog:",
     "@octokit/rest": "catalog:",
+    "@ai-sdk/openai": "^3.0.26",
     "@openrouter/ai-sdk-provider": "^2.0.2",
     "@slack/bolt": "catalog:",
     "@slack/types": "catalog:",

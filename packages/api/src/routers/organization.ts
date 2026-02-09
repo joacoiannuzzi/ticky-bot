@@ -537,7 +537,7 @@ export const organizationRouter = {
 
       const { provider } = input.apiKey;
 
-      // For Jira, fetch the email from the API to validate credentials
+      // Validate credentials and encrypt
       const encryptedData = await getEncryptedApiKeyData(input.apiKey);
 
       const existing = await db.query.organizationApiKey.findFirst({
@@ -552,16 +552,28 @@ export const organizationRouter = {
           .update(schema.organizationApiKey)
           .set(encryptedData)
           .where(eq(schema.organizationApiKey.id, existing.id));
-
-        return { success: true, provider };
+      } else {
+        await db.insert(schema.organizationApiKey).values({
+          id: crypto.randomUUID(),
+          organizationId: input.organizationId,
+          provider,
+          ...encryptedData,
+        });
       }
 
-      await db.insert(schema.organizationApiKey).values({
-        id: crypto.randomUUID(),
-        organizationId: input.organizationId,
-        provider,
-        ...encryptedData,
-      });
+      // Sync Slack team ID to the organization so the bot can look up
+      // the org when Slack events arrive with a team ID
+      if (encryptedData.slackTeamInfo) {
+        const { teamId, teamName, botUserId } = encryptedData.slackTeamInfo;
+        await db
+          .update(schema.organization)
+          .set({
+            slackTeamId: teamId,
+            slackTeamName: teamName,
+            slackBotUserId: botUserId,
+          })
+          .where(eq(schema.organization.id, input.organizationId));
+      }
 
       return { success: true, provider };
     }),
@@ -585,15 +597,35 @@ export const organizationRouter = {
           )
         );
 
+      // Clear Slack team mapping from the organization when removing the key
+      if (input.provider === "slack") {
+        await db
+          .update(schema.organization)
+          .set({
+            slackTeamId: null,
+            slackTeamName: null,
+            slackBotUserId: null,
+          })
+          .where(eq(schema.organization.id, input.organizationId));
+      }
+
       return { success: true, provider: input.provider };
     }),
 };
+
+interface SlackTeamInfo {
+  readonly teamId: string;
+  readonly teamName: string | null;
+  readonly botUserId: string | null;
+}
 
 interface EncryptedApiKeyData {
   apiKey: string;
   email: string | null;
   host: string | null;
   metadata: string | null;
+  /** Present only for Slack — raw team info for updating the organization */
+  slackTeamInfo?: SlackTeamInfo;
 }
 
 const getEncryptedApiKeyData = async (
@@ -668,5 +700,6 @@ const getEncryptedApiKeyData = async (
         botUserId,
       })
     ),
+    slackTeamInfo: { teamId, teamName, botUserId },
   };
 };

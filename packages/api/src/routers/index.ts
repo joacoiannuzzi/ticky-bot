@@ -6,8 +6,6 @@ import { botInstallerRouter } from "./bot-installer";
 import { organizationRouter } from "./organization";
 import { todoRouter } from "./todo";
 
-export { registerBotRestartCallback } from "./bot-restart.mutable";
-
 export const appRouter = {
   healthCheck: publicProcedure.handler(() => {
     return "OK";

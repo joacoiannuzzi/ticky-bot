@@ -6,6 +6,7 @@ import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { createFileRoute } from "@tanstack/react-router";
 import { createContext } from "@ticky-bot/api/context";
 import { appRouter } from "@ticky-bot/api/routers/index";
+import { botManager } from "@ticky-bot/bot";
 
 const rpcHandler = new RPCHandler(appRouter, {
   interceptors: [
@@ -29,9 +30,11 @@ const apiHandler = new OpenAPIHandler(appRouter, {
 });
 
 async function handle({ request }: { request: Request }) {
+  const context = await createContext({ req: request, botManager });
+
   const rpcResult = await rpcHandler.handle(request, {
     prefix: "/api/rpc",
-    context: await createContext({ req: request }),
+    context,
   });
   if (rpcResult.response) {
     return rpcResult.response;
@@ -39,7 +42,7 @@ async function handle({ request }: { request: Request }) {
 
   const apiResult = await apiHandler.handle(request, {
     prefix: "/api/rpc/api-reference",
-    context: await createContext({ req: request }),
+    context,
   });
   if (apiResult.response) {
     return apiResult.response;

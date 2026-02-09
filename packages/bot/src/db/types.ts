@@ -136,4 +136,9 @@ export interface DatabaseContext {
   // Global app settings
   getSlackAppToken: () => Promise<string | null>;
   getSlackSigningSecret: () => Promise<string | null>;
+  getAISettings: () => Promise<{
+    provider: "openrouter" | "openai";
+    apiKey: string | null;
+    model: string | null;
+  }>;
 }

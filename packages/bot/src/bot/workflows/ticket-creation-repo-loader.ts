@@ -44,9 +44,5 @@ export const loadRepositoriesForRequest = async (params: {
     .map(parseRepoString)
     .filter(isRepoEntry);
 
-  return dedupeRepos([
-    ...params.bot.defaultRepos,
-    ...reposFromSettings,
-    ...reposFromOrgs,
-  ]);
+  return dedupeRepos([...reposFromSettings, ...reposFromOrgs]);
 };

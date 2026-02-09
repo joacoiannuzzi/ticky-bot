@@ -6,6 +6,7 @@ import { betterAuth, type SocialProviders } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, openAPI, organization } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
+import { desc, eq } from "drizzle-orm";
 
 const getSocialProviders = (): SocialProviders => ({
   ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
@@ -83,6 +84,60 @@ export const auth = betterAuth({
     schema,
   }),
   databaseHooks: {
+    user: {
+      create: {
+        async before(user, _context) {
+          // First user ever gets admin role
+          const existingUser = await db.query.user.findFirst();
+          if (!existingUser) {
+            return { data: { ...user, role: "admin" } };
+          }
+          return { data: user };
+        },
+        async after(user, _context) {
+          // Create a default organization for every new user
+          const emailPrefix = user.email.split("@")[0] ?? user.email;
+          const slug = emailPrefix.toLowerCase().replace(/[^a-z0-9-]/g, "-");
+          const orgId = crypto.randomUUID();
+          const now = new Date();
+
+          await db.insert(schema.organization).values({
+            id: orgId,
+            name: emailPrefix,
+            slug: `${slug}-${orgId.slice(0, 8)}`,
+            createdAt: now,
+          });
+
+          await db.insert(schema.member).values({
+            id: crypto.randomUUID(),
+            organizationId: orgId,
+            userId: user.id,
+            role: "owner",
+            createdAt: now,
+          });
+        },
+      },
+    },
+    session: {
+      create: {
+        async before(session, _context) {
+          // Set activeOrganizationId to the user's most recent org
+          const membership = await db.query.member.findFirst({
+            where: eq(schema.member.userId, session.userId),
+            orderBy: [desc(schema.member.createdAt)],
+          });
+          if (membership) {
+            return {
+              data: {
+                ...session,
+                activeOrganizationId: membership.organizationId,
+              },
+            };
+          }
+          return { data: session };
+        },
+      },
+    },
     account: {
       create: {
         before(account, _context) {

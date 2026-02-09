@@ -5,49 +5,37 @@
 
 import { createAIClient } from "@bot/ai/client";
 import { type DatabaseContext, isSlackApiKey } from "@bot/db";
+import { createSlackApp, stopSlackApp } from "@bot/slack/app";
 import type { BotConfig } from "@bot/types";
-import type { AppError } from "@bot/utils/errors";
+import { type AppError, createConfigError } from "@bot/utils/errors";
 import type { Octokit } from "@octokit/rest";
 import type { App } from "@slack/bolt";
 import type { LanguageModel } from "ai";
-import type { ResultAsync } from "neverthrow";
+import {
+  errAsync,
+  okAsync,
+  ResultAsync as RA,
+  type ResultAsync,
+} from "neverthrow";
 import {
   createGitHubClientForTeam,
   createJiraClientForTeam,
   type JiraClientResult,
 } from "./state/clients";
-import {
-  buildDefaultRepos,
-  initializeOrganizations as initializeOrganizationsInternal,
-} from "./state/repos";
 import { createRuntimeState, type RuntimeState } from "./state/runtime.mutable";
-import { seedEnvIntegrations as seedEnvIntegrationsInternal } from "./state/seeds";
-import { createSlackManager } from "./state/slack.mutable";
-
-export interface BotStatus {
-  running: boolean;
-  slackConnected: boolean;
-  jiraConnected: boolean;
-  githubConnected: boolean;
-  aiModel: string | null;
-}
 
 export interface BotContext {
   slack: App | null;
-  ai: LanguageModel;
   config: BotConfig;
   db: DatabaseContext;
   runtime: RuntimeState;
-  defaultRepos: Array<{ owner: string; repo: string }>;
+  getAIModel: () => ResultAsync<LanguageModel, AppError>;
   getGitHubClient: (teamId: string) => ResultAsync<Octokit, AppError>;
   getJiraClient: (
     teamId: string,
     options?: { forceRefresh?: boolean }
   ) => ResultAsync<JiraClientResult, AppError>;
   stop: () => Promise<void>;
-  markSlackStarted: () => void;
-  restartSlack: () => Promise<void>;
-  getStatus: () => BotStatus;
 }
 
 const createSlackInstallationLookup =
@@ -73,58 +61,61 @@ const createSlackInstallationLookup =
     };
   };
 
+/**
+ * Resolve AI settings by checking database first, falling back to config.
+ * This allows users to configure AI provider/key/model via the admin UI
+ * and have those settings take effect on the next request.
+ */
+const resolveAIModel = (
+  config: BotConfig,
+  db: DatabaseContext
+): ResultAsync<LanguageModel, AppError> =>
+  RA.fromPromise(db.getAISettings(), (error) =>
+    createConfigError("Failed to load AI settings from database", error)
+  ).andThen((dbSettings) => {
+    const provider = dbSettings.provider ?? config.ai.provider;
+    const apiKey = dbSettings.apiKey ?? config.ai.apiKey;
+    const model = dbSettings.model ?? config.ai.model ?? undefined;
+
+    const client = createAIClient(provider, apiKey, model);
+    if (!client) {
+      return errAsync(
+        createConfigError(
+          "AI is not configured. Please configure the AI provider in Admin Settings or set AI_API_KEY environment variable.",
+          new Error("AI not configured")
+        )
+      );
+    }
+    return okAsync(client);
+  });
+
 export const createBot = (
   config: BotConfig,
   db: DatabaseContext
 ): BotContext => {
   const getInstallation = createSlackInstallationLookup(db);
 
-  const slackManager = createSlackManager(getInstallation, {
+  const app = createSlackApp({
     appToken: config.slack.appToken,
     signingSecret: config.slack.signingSecret,
+    getInstallation,
   });
 
-  const ai = createAIClient(config.ai.apiKey, config.ai.model);
   const runtime = createRuntimeState();
-  const defaultRepos = buildDefaultRepos(config.github);
 
-  // Forward reference so restartSlack can re-register handlers on `bot`
-  const bot: BotContext = {
-    get slack() {
-      return slackManager.getApp();
-    },
-    ai,
+  return {
+    slack: app,
     config,
     db,
     runtime,
-    defaultRepos,
+    getAIModel: () => resolveAIModel(config, db),
     getGitHubClient: (teamId) => createGitHubClientForTeam(teamId, config, db),
     getJiraClient: (teamId, options) =>
       createJiraClientForTeam(teamId, config, db, options),
-    stop: () => slackManager.stop(),
-    markSlackStarted: () => slackManager.markStarted(),
-    restartSlack: async () => {
-      // Dynamic import to avoid circular dependency with handlers
-      const { setupHandlers } = await import("@bot/bot/handlers");
-      return slackManager.restart(config.slack, db, () => setupHandlers(bot));
+    stop: async () => {
+      if (app) {
+        await stopSlackApp(app);
+      }
     },
-    getStatus: () => ({
-      running: slackManager.isStarted(),
-      slackConnected: slackManager.isStarted(),
-      jiraConnected: Boolean(config.jira.basic?.host),
-      githubConnected: Boolean(config.github.token),
-      aiModel: config.ai.model ?? null,
-    }),
   };
-
-  return bot;
 };
-
-export const initializeOrganizations = (bot: BotContext): Promise<BotContext> =>
-  initializeOrganizationsInternal(bot);
-
-export const seedEnvIntegrations = (
-  teamId: string,
-  config: BotConfig,
-  db: DatabaseContext
-): Promise<void> => seedEnvIntegrationsInternal(teamId, config, db);

@@ -11,7 +11,7 @@ dotenv.config({
 });
 
 const env = z.object({
-  DATABASE_URL: z.string(),
+  DATABASE_URL: z.string().default("local.db"),
 });
 
 const { DATABASE_URL } = env.parse(process.env);
@@ -23,6 +23,10 @@ function resolveDatabaseUrl(url: string): string {
     if (!path.isAbsolute(dbPath)) {
       return `file:${path.join(MONOREPO_ROOT, dbPath)}`;
     }
+  }
+  // Bare filename without file: prefix — treat as relative SQLite path
+  if (!(url.includes("://") || url.startsWith("file:"))) {
+    return `file:${path.join(MONOREPO_ROOT, url)}`;
   }
   return url;
 }

@@ -19,7 +19,7 @@ export const createDatabaseContext = (): DatabaseContext => {
   } = createOrganizationStore(db);
   const { isAgentCancelled, markAgentCancelled, clearAgentCancellation } =
     createAgentCancellationStore(db);
-  const { getSlackAppToken, getSlackSigningSecret } =
+  const { getSlackAppToken, getSlackSigningSecret, getAISettings } =
     createAppSettingsStore(db);
 
   return {
@@ -34,6 +34,7 @@ export const createDatabaseContext = (): DatabaseContext => {
     clearAgentCancellation,
     getSlackAppToken,
     getSlackSigningSecret,
+    getAISettings,
   };
 };
 

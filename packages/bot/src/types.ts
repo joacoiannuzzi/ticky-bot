@@ -77,8 +77,6 @@ export interface BotConfig {
     signingSecret?: string | undefined;
   };
   github: {
-    repos?: Array<{ owner: string; repo: string }> | undefined;
-    organizations?: string[] | undefined;
     token?: string | undefined;
   };
   jira: {
@@ -91,7 +89,8 @@ export interface BotConfig {
       | undefined;
   };
   ai: {
-    apiKey: string;
+    provider: "openrouter" | "openai";
+    apiKey?: string | undefined;
     model?: string | undefined;
   };
   webUrl?: string | undefined;

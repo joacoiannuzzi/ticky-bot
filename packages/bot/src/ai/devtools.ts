@@ -9,6 +9,8 @@ import { env } from "@ticky-bot/env/server";
 import { type LanguageModel, wrapLanguageModel } from "ai";
 import { Result } from "neverthrow";
 
+type WrappableModel = Parameters<typeof wrapLanguageModel>[0]["model"];
+
 /**
  * Check if devtools are enabled by reading from environment
  */
@@ -37,9 +39,8 @@ export function initializeDevtools(): boolean {
 /**
  * Wrap a language model with DevTools middleware if enabled
  * This captures all AI SDK calls for debugging
- * Accepts both v2 and v3 models - wrapLanguageModel handles conversion internally
  */
-export function wrapModelWithDevtools(model: LanguageModel): LanguageModel {
+export function wrapModelWithDevtools(model: WrappableModel): LanguageModel {
   if (!isDevtoolsEnabled()) {
     return model;
   }
@@ -47,7 +48,6 @@ export function wrapModelWithDevtools(model: LanguageModel): LanguageModel {
   const wrapResult = Result.fromThrowable(
     () =>
       wrapLanguageModel({
-        // @ts-expect-error - Something wrong with the types but it's actually correct
         model,
         middleware: devToolsMiddleware(),
       }),

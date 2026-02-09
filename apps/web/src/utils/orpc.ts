@@ -7,6 +7,7 @@ import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { createContext } from "@ticky-bot/api/context";
 import { appRouter } from "@ticky-bot/api/routers/index";
+import { botManager } from "@ticky-bot/bot";
 import { toast } from "sonner";
 
 export const queryClient = new QueryClient({
@@ -26,7 +27,7 @@ const getORPCClient = createIsomorphicFn()
   .server(() =>
     createRouterClient(appRouter, {
       context: ({ req }) => {
-        return createContext({ req });
+        return createContext({ req, botManager });
       },
     })
   )

@@ -7,16 +7,19 @@ import { initializeDevtools } from "@bot/ai/devtools";
 import { configureAiSdk } from "@bot/ai-sdk-config.mutable";
 import { setupHandlers } from "@bot/bot/handlers";
 import { startBot } from "@bot/bot/startup";
-
-export type { BotContext, BotStatus } from "@bot/bot/state";
-
-import type { BotContext } from "@bot/bot/state";
-import { createBot, initializeOrganizations } from "@bot/bot/state";
-
+import { createBot } from "@bot/bot/state";
 import { loadConfig } from "@bot/config";
 import { createDatabaseContext, type DatabaseContext } from "@bot/db";
+import { createBotManager } from "@bot/manager";
 import type { BotConfig } from "@bot/types";
-import { getErrorMessage } from "@bot/utils/errors";
+import { type AppError, createConfigError } from "@bot/utils/errors";
+import { ResultAsync } from "neverthrow";
+
+export type { BotContext } from "@bot/bot/state";
+export type { BotManager, BotStatus } from "@bot/manager";
+
+import type { BotContext } from "@bot/bot/state";
+import type { BotManager } from "@bot/manager";
 
 /**
  * Load Slack credentials from database if not in env config
@@ -43,35 +46,33 @@ const loadSlackCredentialsFromDb = async (
   };
 };
 
-// 1. Initialize logic (runs once when the server starts)
-export const initBot = async (): Promise<BotContext> => {
-  configureAiSdk();
-  initializeDevtools();
+/**
+ * Initialize a fresh bot instance (creates config, db, slack app, handlers).
+ * Returns a ResultAsync so the BotManager can store the error on failure
+ * instead of crashing the process.
+ */
+const initBot = (): ResultAsync<BotContext, AppError> =>
+  ResultAsync.fromPromise(
+    (async (): Promise<BotContext> => {
+      configureAiSdk();
+      initializeDevtools();
 
-  const envConfig = loadConfig();
-  const db = createDatabaseContext();
+      const envConfig = loadConfig();
+      const db = createDatabaseContext();
 
-  // Load Slack credentials from DB if not in env
-  const config = await loadSlackCredentialsFromDb(envConfig, db);
+      // Load Slack settings from DB if not in env
+      // AI settings are resolved per-request so users can configure them at runtime
+      const config = await loadSlackCredentialsFromDb(envConfig, db);
 
-  const initialBot = createBot(config, db);
-  const bot = await initializeOrganizations(initialBot);
+      return createBot(config, db);
+    })(),
+    (error) => createConfigError("Failed to initialize bot", error)
+  ).andThen((bot) => {
+    setupHandlers(bot);
+    return startBot(bot).map(() => {
+      console.log("🤖 Ticky Bot is running inside TanStack Start (Bun)");
+      return bot;
+    });
+  });
 
-  setupHandlers(bot);
-
-  const startResult = await startBot(bot);
-
-  if (startResult.isErr()) {
-    console.error(
-      "❌ Failed to start bot:",
-      getErrorMessage(startResult.error)
-    );
-    // In a plugin, we don't necessarily want to kill the whole web server,
-    // but if the bot is critical, you can throw an error here.
-    throw new Error(getErrorMessage(startResult.error));
-  }
-
-  console.log("🤖 Ticky Bot is running inside TanStack Start (Bun)");
-
-  return bot;
-};
+export const botManager: BotManager = createBotManager(initBot);

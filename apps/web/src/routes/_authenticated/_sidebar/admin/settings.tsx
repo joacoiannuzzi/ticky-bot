@@ -2,14 +2,17 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import {
+  AlertTriangle,
   Bot,
-  CheckCircle2,
   Key,
+  Play,
   RefreshCw,
+  Settings2,
   Shield,
   Slack,
+  Sparkles,
+  Square,
   Trash2,
-  XCircle,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -34,6 +37,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { getUserSession } from "@/functions/get-user-session";
 import { client, orpc, queryClient } from "@/utils/orpc";
 
@@ -48,6 +58,10 @@ export const Route = createFileRoute("/_authenticated/_sidebar/admin/settings")(
     component: AdminSettingsPage,
   }
 );
+
+// ============================================================================
+// Slack Settings Form
+// ============================================================================
 
 function SlackAppSettingsForm({ onSuccess }: { onSuccess: () => void }) {
   const mutation = useMutation({
@@ -153,49 +167,305 @@ function SlackAppSettingsForm({ onSuccess }: { onSuccess: () => void }) {
   );
 }
 
-function StatusIndicator({
-  connected,
-  label,
+// ============================================================================
+// AI Settings Form
+// ============================================================================
+
+const AI_PROVIDERS = [
+  { value: "openrouter", label: "OpenRouter", placeholder: "sk-or-..." },
+  { value: "openai", label: "OpenAI", placeholder: "sk-..." },
+] as const;
+
+type AIProviderValue = (typeof AI_PROVIDERS)[number]["value"];
+
+const isAIProvider = (value: string): value is AIProviderValue =>
+  AI_PROVIDERS.some((p) => p.value === value);
+
+function AISettingsForm({
+  onSuccess,
+  currentProvider,
+  currentModel,
 }: {
-  connected: boolean;
-  label: string;
+  onSuccess: () => void;
+  currentProvider: string;
+  currentModel: string | null;
 }) {
+  const [selectedProvider, setSelectedProvider] = useState(currentProvider);
+
+  const mutation = useMutation({
+    mutationFn: (value: { provider: string; apiKey: string; model: string }) =>
+      client.admin.setAISettings({
+        ...(value.provider && isAIProvider(value.provider)
+          ? { provider: value.provider }
+          : {}),
+        ...(value.apiKey ? { apiKey: value.apiKey } : {}),
+        ...(value.model ? { model: value.model } : {}),
+      }),
+    onSuccess: () => {
+      toast.success("AI settings saved successfully");
+      onSuccess();
+    },
+    onError: (error) => {
+      toast.error(`Failed to save settings: ${error.message}`);
+    },
+  });
+
+  const form = useForm({
+    defaultValues: {
+      provider: currentProvider,
+      apiKey: "",
+      model: currentModel ?? "",
+    },
+    onSubmit: async ({ value }) => {
+      if (!(value.provider || value.apiKey || value.model)) {
+        toast.error("Please provide at least one value");
+        return;
+      }
+      await mutation.mutateAsync(value).catch(() => undefined);
+    },
+    validators: {
+      onSubmit: z.object({
+        provider: z.string(),
+        apiKey: z.string(),
+        model: z.string(),
+      }),
+    },
+  });
+
+  const providerInfo = AI_PROVIDERS.find((p) => p.value === selectedProvider);
   return (
-    <div className="flex items-center gap-2">
-      {connected ? (
-        <CheckCircle2 className="h-4 w-4 text-green-500" />
-      ) : (
-        <XCircle className="h-4 w-4 text-muted-foreground" />
-      )}
-      <span className="text-sm">{label}</span>
-    </div>
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        form.handleSubmit();
+      }}
+    >
+      <form.Field name="provider">
+        {(field) => (
+          <div className="space-y-2">
+            <Label htmlFor={field.name}>Provider</Label>
+            <Select
+              onValueChange={(value) => {
+                field.handleChange(value);
+                setSelectedProvider(value);
+                form.setFieldValue("model", "");
+              }}
+              value={field.state.value}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select a provider" />
+              </SelectTrigger>
+              <SelectContent>
+                {AI_PROVIDERS.map((provider) => (
+                  <SelectItem key={provider.value} value={provider.value}>
+                    {provider.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </form.Field>
+
+      <form.Field name="apiKey">
+        {(field) => (
+          <div className="space-y-2">
+            <Label htmlFor={field.name}>API Key</Label>
+            <Input
+              id={field.name}
+              name={field.name}
+              onBlur={field.handleBlur}
+              onChange={(e) => field.handleChange(e.target.value)}
+              placeholder={providerInfo?.placeholder ?? "Enter API key"}
+              type="password"
+              value={field.state.value}
+            />
+            <p className="text-muted-foreground text-xs">
+              {selectedProvider === "openrouter"
+                ? "Get your API key from openrouter.ai/keys"
+                : "Get your API key from platform.openai.com/api-keys"}
+            </p>
+          </div>
+        )}
+      </form.Field>
+
+      <form.Field name="model">
+        {(field) => (
+          <div className="space-y-2">
+            <Label htmlFor={field.name}>Model</Label>
+            <Input
+              id={field.name}
+              name={field.name}
+              onBlur={field.handleBlur}
+              onChange={(e) => field.handleChange(e.target.value)}
+              placeholder="Model name (e.g., openai/gpt-4o)"
+              value={field.state.value}
+            />
+          </div>
+        )}
+      </form.Field>
+
+      <form.Subscribe>
+        {(state) => (
+          <DialogFooter>
+            <Button
+              className="w-full"
+              disabled={!state.canSubmit || state.isSubmitting}
+              type="submit"
+            >
+              {state.isSubmitting ? "Saving..." : "Save Settings"}
+            </Button>
+          </DialogFooter>
+        )}
+      </form.Subscribe>
+    </form>
   );
 }
 
-function AdminSettingsPage() {
+// ============================================================================
+// AI Settings Card
+// ============================================================================
+
+function AISettingsCard() {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const aiSettings = useQuery(orpc.admin.getAISettings.queryOptions());
 
-  const slackSettings = useQuery(orpc.admin.getSlackAppSettings.queryOptions());
-  const botStatus = useQuery({
-    ...orpc.admin.getBotStatus.queryOptions(),
-    refetchInterval: (query) => (query.state.data?.restarting ? 1000 : 5000),
-  });
-
-  const restartMutation = useMutation({
-    mutationFn: () => client.admin.restartBot(),
+  const deleteMutation = useMutation({
+    mutationFn: () => client.admin.deleteAISettings({ apiKey: true }),
     onSuccess: () => {
-      toast.success("Bot restart initiated");
-      // Immediately refetch to get the restarting state
-      queryClient
-        .refetchQueries({
-          queryKey: orpc.admin.getBotStatus.queryOptions().queryKey,
-        })
-        .catch(() => undefined);
+      toast.success("AI API key removed");
+      queryClient.invalidateQueries({
+        queryKey: orpc.admin.getAISettings.queryOptions().queryKey,
+      });
     },
     onError: (error) => {
-      toast.error(`Failed to restart bot: ${error.message}`);
+      toast.error(`Failed to remove settings: ${error.message}`);
     },
   });
+
+  const handleFormSuccess = () => {
+    setDialogOpen(false);
+    queryClient.invalidateQueries({
+      queryKey: orpc.admin.getAISettings.queryOptions().queryKey,
+    });
+  };
+
+  const getStatusText = () => {
+    if (aiSettings.isLoading) {
+      return "Loading...";
+    }
+    if (aiSettings.data?.apiKeyConfigured) {
+      return "Configured";
+    }
+    return "Not configured";
+  };
+  const statusText = getStatusText();
+
+  const providerLabel =
+    AI_PROVIDERS.find((p) => p.value === aiSettings.data?.provider)?.label ??
+    "OpenRouter";
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-5 w-5" />
+            <CardTitle>AI Provider Configuration</CardTitle>
+          </div>
+          <Badge
+            variant={
+              aiSettings.data?.apiKeyConfigured ? "secondary" : "outline"
+            }
+          >
+            {statusText}
+          </Badge>
+        </div>
+        <CardDescription>
+          Configure the AI provider and model used for generating responses.
+          Environment variables take precedence over these settings.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-sm">Provider:</span>
+            <Badge variant="secondary">{providerLabel}</Badge>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-sm">API Key:</span>
+            <Badge
+              variant={
+                aiSettings.data?.apiKeyConfigured ? "secondary" : "outline"
+              }
+            >
+              {aiSettings.data?.apiKeyConfigured ? "Set" : "Not set"}
+            </Badge>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-sm">Model:</span>
+            <Badge variant="outline">
+              {aiSettings.data?.model ?? "Default"}
+            </Badge>
+          </div>
+        </div>
+
+        <div className="flex gap-2">
+          <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <Settings2 className="mr-2 h-4 w-4" />
+                {aiSettings.data?.apiKeyConfigured
+                  ? "Update Settings"
+                  : "Configure"}
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Configure AI Provider</DialogTitle>
+                <DialogDescription>
+                  Configure the AI provider settings. These are global settings
+                  that apply to all organizations.
+                </DialogDescription>
+              </DialogHeader>
+              <AISettingsForm
+                currentModel={aiSettings.data?.model ?? null}
+                currentProvider={aiSettings.data?.provider ?? "openrouter"}
+                onSuccess={handleFormSuccess}
+              />
+            </DialogContent>
+          </Dialog>
+
+          {aiSettings.data?.apiKeyConfigured && (
+            <Button
+              disabled={deleteMutation.isPending}
+              onClick={() => deleteMutation.mutate()}
+              variant="destructive"
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              {deleteMutation.isPending ? "Removing..." : "Remove API Key"}
+            </Button>
+          )}
+        </div>
+
+        <p className="text-muted-foreground text-xs">
+          Note: Environment variables (AI_PROVIDER, AI_API_KEY, AI_MODEL) take
+          precedence over these settings.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ============================================================================
+// Slack Settings Card
+// ============================================================================
+
+function SlackSettingsCard() {
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const slackSettings = useQuery(orpc.admin.getSlackAppSettings.queryOptions());
 
   const deleteMutation = useMutation({
     mutationFn: () =>
@@ -225,30 +495,241 @@ function AdminSettingsPage() {
     slackSettings.data?.appTokenConfigured &&
     slackSettings.data?.signingSecretConfigured;
 
-  const getStatusText = (): string => {
+  const getStatusText = () => {
     if (slackSettings.isLoading) {
       return "Loading...";
     }
-    return isConfigured ? "Configured" : "Not configured";
+    if (isConfigured) {
+      return "Configured";
+    }
+    return "Not configured";
+  };
+  const statusText = getStatusText();
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Slack className="h-5 w-5" />
+            <CardTitle>Slack App Configuration</CardTitle>
+          </div>
+          <Badge variant={isConfigured ? "secondary" : "outline"}>
+            {statusText}
+          </Badge>
+        </div>
+        <CardDescription>
+          Configure the global Slack app credentials for Socket Mode. These are
+          used if not set via environment variables.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-sm">App Token (SLACK_APP_TOKEN):</span>
+            <Badge
+              variant={
+                slackSettings.data?.appTokenConfigured ? "secondary" : "outline"
+              }
+            >
+              {slackSettings.data?.appTokenConfigured ? "Set" : "Not set"}
+            </Badge>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-sm">
+              Signing Secret (SLACK_SIGNING_SECRET):
+            </span>
+            <Badge
+              variant={
+                slackSettings.data?.signingSecretConfigured
+                  ? "secondary"
+                  : "outline"
+              }
+            >
+              {slackSettings.data?.signingSecretConfigured ? "Set" : "Not set"}
+            </Badge>
+          </div>
+        </div>
+
+        <div className="flex gap-2">
+          <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <Key className="mr-2 h-4 w-4" />
+                {isConfigured ? "Update Settings" : "Configure"}
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Configure Slack App</DialogTitle>
+                <DialogDescription>
+                  Enter your Slack app credentials. These are global settings
+                  that apply to all organizations.
+                </DialogDescription>
+              </DialogHeader>
+              <SlackAppSettingsForm onSuccess={handleFormSuccess} />
+            </DialogContent>
+          </Dialog>
+
+          {isConfigured && (
+            <Button
+              disabled={deleteMutation.isPending}
+              onClick={() => deleteMutation.mutate()}
+              variant="destructive"
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              {deleteMutation.isPending ? "Removing..." : "Remove"}
+            </Button>
+          )}
+        </div>
+
+        <p className="text-muted-foreground text-xs">
+          Note: Environment variables take precedence over these settings. If
+          SLACK_APP_TOKEN and SLACK_SIGNING_SECRET are set in .env, those will
+          be used instead.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ============================================================================
+// Bot Status Card
+// ============================================================================
+
+function BotStatusCard() {
+  const botStatus = useQuery({
+    ...orpc.admin.getBotStatus.queryOptions(),
+    refetchInterval: 10_000,
+  });
+
+  const invalidate = () =>
+    queryClient.invalidateQueries({
+      queryKey: orpc.admin.getBotStatus.queryOptions().queryKey,
+    });
+
+  const startMutation = useMutation({
+    mutationFn: () => client.admin.startBot(),
+    onSuccess: () => {
+      toast.success("Bot started");
+      invalidate();
+    },
+    onError: (error) => toast.error(`Failed to start bot: ${error.message}`),
+  });
+
+  const stopMutation = useMutation({
+    mutationFn: () => client.admin.stopBot(),
+    onSuccess: () => {
+      toast.success("Bot stopped");
+      invalidate();
+    },
+    onError: (error) => toast.error(`Failed to stop bot: ${error.message}`),
+  });
+
+  const restartMutation = useMutation({
+    mutationFn: () => client.admin.restartBot(),
+    onSuccess: () => {
+      toast.success("Bot restarted");
+      invalidate();
+    },
+    onError: (error) => toast.error(`Failed to restart bot: ${error.message}`),
+  });
+
+  const isLoaded = !botStatus.isLoading && botStatus.data !== undefined;
+  const isRunning = botStatus.data?.running ?? false;
+  const errorMessage = botStatus.data?.error ?? null;
+  const isBusy =
+    startMutation.isPending ||
+    stopMutation.isPending ||
+    restartMutation.isPending;
+
+  const getBadgeVariant = ():
+    | "default"
+    | "secondary"
+    | "destructive"
+    | "outline" => {
+    if (!isLoaded) {
+      return "secondary";
+    }
+    if (errorMessage) {
+      return "destructive";
+    }
+    return isRunning ? "default" : "outline";
   };
 
-  const getBotStatusText = (): string => {
-    if (botStatus.isLoading) {
+  const getStatusLabel = (): string => {
+    if (!isLoaded) {
       return "Loading...";
     }
-    if (botStatus.data?.restarting) {
-      return "Restarting...";
+    if (errorMessage) {
+      return "Error";
     }
-    return botStatus.data?.running ? "Running" : "Stopped";
+    return isRunning ? "Running" : "Stopped";
   };
 
-  const getBotStatusVariant = (): "secondary" | "destructive" | "outline" => {
-    if (botStatus.data?.restarting) {
-      return "outline";
-    }
-    return botStatus.data?.running ? "secondary" : "destructive";
-  };
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Bot className="h-5 w-5" />
+            <CardTitle>Bot Status</CardTitle>
+          </div>
+          <Badge variant={getBadgeVariant()}>{getStatusLabel()}</Badge>
+        </div>
+        <CardDescription>
+          Control the Slack bot lifecycle. Restarting will pick up any new
+          configuration changes.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-col gap-3">
+          {errorMessage ? (
+            <div className="flex items-start gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-destructive text-sm">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          ) : null}
+          <div className="flex gap-2">
+            {isRunning ? (
+              <Button
+                disabled={!isLoaded || isBusy}
+                onClick={() => stopMutation.mutate()}
+                variant="destructive"
+              >
+                <Square className="mr-2 h-4 w-4" />
+                {stopMutation.isPending ? "Stopping..." : "Stop"}
+              </Button>
+            ) : (
+              <Button
+                disabled={!isLoaded || isBusy}
+                onClick={() => startMutation.mutate()}
+                variant="default"
+              >
+                <Play className="mr-2 h-4 w-4" />
+                {startMutation.isPending ? "Starting..." : "Start"}
+              </Button>
+            )}
+            <Button
+              disabled={!isLoaded || isBusy}
+              onClick={() => restartMutation.mutate()}
+              variant="outline"
+            >
+              <RefreshCw className="mr-2 h-4 w-4" />
+              {restartMutation.isPending ? "Restarting..." : "Restart"}
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
+// ============================================================================
+// Main Page
+// ============================================================================
+
+function AdminSettingsPage() {
   return (
     <main className="container mx-auto h-full overflow-y-auto p-4 md:p-6">
       <div className="mb-6">
@@ -263,156 +744,9 @@ function AdminSettingsPage() {
       </div>
 
       <div className="grid gap-6">
-        {/* Bot Status Card */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Bot className="h-5 w-5" />
-                <CardTitle>Bot Status</CardTitle>
-              </div>
-              <Badge variant={getBotStatusVariant()}>
-                {getBotStatusText()}
-              </Badge>
-            </div>
-            <CardDescription>
-              Current status of the Ticky Bot and its integrations.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <StatusIndicator
-                connected={botStatus.data?.slackConnected ?? false}
-                label="Slack"
-              />
-              <StatusIndicator
-                connected={botStatus.data?.jiraConnected ?? false}
-                label="Jira"
-              />
-              <StatusIndicator
-                connected={botStatus.data?.githubConnected ?? false}
-                label="GitHub"
-              />
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-green-500" />
-                <span className="text-sm">
-                  AI: {botStatus.data?.aiModel ?? "Not configured"}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex gap-2">
-              <Button
-                disabled={
-                  restartMutation.isPending || botStatus.data?.restarting
-                }
-                onClick={() => restartMutation.mutate()}
-                variant="outline"
-              >
-                <RefreshCw
-                  className={`mr-2 h-4 w-4 ${restartMutation.isPending || botStatus.data?.restarting ? "animate-spin" : ""}`}
-                />
-                {restartMutation.isPending || botStatus.data?.restarting
-                  ? "Restarting..."
-                  : "Restart Bot"}
-              </Button>
-            </div>
-
-            <p className="text-muted-foreground text-xs">
-              Restarting the bot will reload all configurations and reconnect to
-              all services.
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Slack Configuration Card */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Slack className="h-5 w-5" />
-                <CardTitle>Slack App Configuration</CardTitle>
-              </div>
-              <Badge variant={isConfigured ? "secondary" : "outline"}>
-                {getStatusText()}
-              </Badge>
-            </div>
-            <CardDescription>
-              Configure the global Slack app credentials for Socket Mode. These
-              are used if not set via environment variables.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="text-sm">App Token (SLACK_APP_TOKEN):</span>
-                <Badge
-                  variant={
-                    slackSettings.data?.appTokenConfigured
-                      ? "secondary"
-                      : "outline"
-                  }
-                >
-                  {slackSettings.data?.appTokenConfigured ? "Set" : "Not set"}
-                </Badge>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm">
-                  Signing Secret (SLACK_SIGNING_SECRET):
-                </span>
-                <Badge
-                  variant={
-                    slackSettings.data?.signingSecretConfigured
-                      ? "secondary"
-                      : "outline"
-                  }
-                >
-                  {slackSettings.data?.signingSecretConfigured
-                    ? "Set"
-                    : "Not set"}
-                </Badge>
-              </div>
-            </div>
-
-            <div className="flex gap-2">
-              <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
-                <DialogTrigger asChild>
-                  <Button variant="outline">
-                    <Key className="mr-2 h-4 w-4" />
-                    {isConfigured ? "Update Settings" : "Configure"}
-                  </Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>Configure Slack App</DialogTitle>
-                    <DialogDescription>
-                      Enter your Slack app credentials. These are global
-                      settings that apply to all organizations.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <SlackAppSettingsForm onSuccess={handleFormSuccess} />
-                </DialogContent>
-              </Dialog>
-
-              {isConfigured && (
-                <Button
-                  disabled={deleteMutation.isPending}
-                  onClick={() => deleteMutation.mutate()}
-                  variant="destructive"
-                >
-                  <Trash2 className="mr-2 h-4 w-4" />
-                  {deleteMutation.isPending ? "Removing..." : "Remove"}
-                </Button>
-              )}
-            </div>
-
-            <p className="text-muted-foreground text-xs">
-              Note: Environment variables take precedence over these settings.
-              If SLACK_APP_TOKEN and SLACK_SIGNING_SECRET are set in .env, those
-              will be used instead.
-            </p>
-          </CardContent>
-        </Card>
+        <BotStatusCard />
+        <AISettingsCard />
+        <SlackSettingsCard />
       </div>
     </main>
   );

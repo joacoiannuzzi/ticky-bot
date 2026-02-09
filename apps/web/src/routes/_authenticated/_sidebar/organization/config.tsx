@@ -254,26 +254,30 @@ function OrganizationConfigPage() {
           oauthDetails={slackDetails}
           oauthEnabled={oauthEnabled.slack}
           oauthSecondaryAction={
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button
-                disabled={isSlackInstalling}
-                onClick={handleSlackInstall}
-                variant="outline"
-              >
-                <Slack className="h-4 w-4" />
-                <span className="ml-2">{slackInstallLabel}</span>
-              </Button>
-              <Button
-                disabled={!slackAppInstalled || isSlackDisconnecting}
-                onClick={handleSlackDisconnect}
-                variant="destructive"
-              >
-                <Slack className="h-4 w-4" />
-                <span className="ml-2">
-                  {isSlackDisconnecting ? "Disconnecting..." : "Disconnect App"}
-                </span>
-              </Button>
-            </div>
+            oauthEnabled.slack ? (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button
+                  disabled={isSlackInstalling}
+                  onClick={handleSlackInstall}
+                  variant="outline"
+                >
+                  <Slack className="h-4 w-4" />
+                  <span className="ml-2">{slackInstallLabel}</span>
+                </Button>
+                <Button
+                  disabled={!slackAppInstalled || isSlackDisconnecting}
+                  onClick={handleSlackDisconnect}
+                  variant="destructive"
+                >
+                  <Slack className="h-4 w-4" />
+                  <span className="ml-2">
+                    {isSlackDisconnecting
+                      ? "Disconnecting..."
+                      : "Disconnect App"}
+                  </span>
+                </Button>
+              </div>
+            ) : null
           }
           onApiKeyUpdate={() => apiKeysQuery.refetch()}
           onOAuthConnect={async () =>

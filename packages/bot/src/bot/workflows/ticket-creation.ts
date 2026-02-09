@@ -13,6 +13,7 @@ import {
 } from "@bot/utils/errors";
 import type { Octokit } from "@octokit/rest";
 import type { AppMentionEvent, WebClient } from "@slack/web-api";
+import type { LanguageModel } from "ai";
 import { err, errAsync, okAsync, ResultAsync } from "neverthrow";
 import type { BotContext } from "../state";
 import {
@@ -148,16 +149,34 @@ const handleTicketResult = (
   });
 };
 
+const getValidatedAI = (
+  params: TicketRequestParams
+): ResultAsync<LanguageModel, AppError> =>
+  params.bot
+    .getAIModel()
+    .mapErr((error) =>
+      createSlackError(
+        "AI is not configured. Please configure the AI provider in Admin Settings or set AI_API_KEY environment variable.",
+        error
+      )
+    );
+
 const runTicketWorkflow = (
   params: TicketRequestParams
 ): ResultAsync<void, AppError> =>
-  checkCancellation(params)
-    .andThen(() => getThreadContext(params.client, params.event))
-    .andThen((thread) => {
+  getValidatedAI(params)
+    .andThen((ai) => checkCancellation(params).map(() => ({ ai })))
+    .andThen(({ ai }) =>
+      getThreadContext(params.client, params.event).map((thread) => ({
+        ai,
+        thread,
+      }))
+    )
+    .andThen(({ ai, thread }) => {
       console.log(`   Found ${thread.messages.length} messages in thread`);
-      return loadClients(params).map((clients) => ({ thread, ...clients }));
+      return loadClients(params).map((clients) => ({ ai, thread, ...clients }));
     })
-    .andThen(({ thread, githubClient, jiraClientResult }) =>
+    .andThen(({ ai, thread, githubClient, jiraClientResult }) =>
       ResultAsync.fromSafePromise(
         loadRepositoriesForRequest({
           bot: params.bot,
@@ -166,6 +185,7 @@ const runTicketWorkflow = (
           updateStatus: params.updateStatus,
         })
       ).map((reposToExplore) => ({
+        ai,
         thread,
         githubClient,
         jiraClientResult,
@@ -177,25 +197,28 @@ const runTicketWorkflow = (
         params.updateStatus(":hourglass_flowing_sand: Loading Jira projects...")
       ).map(() => ctx)
     )
-    .andThen(({ thread, githubClient, jiraClientResult, reposToExplore }) => {
-      console.log("📋 Fetching available projects from Jira...");
-      return fetchProjectsWithRefresh({
-        bot: params.bot,
-        teamId: params.teamId,
-        jiraClient: jiraClientResult,
-      }).map(({ jiraClient, projects }) => ({
-        thread,
-        githubClient,
-        jiraClient,
-        reposToExplore,
-        availableProjects: projects,
-      }));
-    })
+    .andThen(
+      ({ ai, thread, githubClient, jiraClientResult, reposToExplore }) => {
+        console.log("📋 Fetching available projects from Jira...");
+        return fetchProjectsWithRefresh({
+          bot: params.bot,
+          teamId: params.teamId,
+          jiraClient: jiraClientResult,
+        }).map(({ jiraClient, projects }) => ({
+          ai,
+          thread,
+          githubClient,
+          jiraClient,
+          reposToExplore,
+          availableProjects: projects,
+        }));
+      }
+    )
     .andThen((ctx) => {
       console.log("🤖 AI agent analyzing conversation and creating ticket...");
       return ResultAsync.fromSafePromise(
         generateTicketWithAgent(
-          params.bot.ai,
+          ctx.ai,
           ctx.githubClient,
           ctx.jiraClient.client,
           ctx.thread,
