@@ -20,8 +20,10 @@ export function Providers({ children }: { children: ReactNode }) {
           authClient={authClient}
           changeEmail
           deleteUser={{
-            verification: true,
+            verification: false,
           }}
+          emailOTP={false}
+          emailVerification={false}
           Link={({ href, ...props }) => <Link to={href} {...props} />}
           nameRequired={false}
           navigate={(href) => router.navigate({ href })}

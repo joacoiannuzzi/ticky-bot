@@ -140,6 +140,10 @@ export interface DatabaseContext {
   getOrganizationBySlackTeam: (
     slackTeamId: string
   ) => Promise<OrganizationRecord | null>;
+  getStandaloneOrganization: () => Promise<OrganizationRecord | null>;
+  resolveOrganization: (
+    slackTeamId: string
+  ) => Promise<OrganizationRecord | null>;
   getOrgSettings: (slackTeamId: string) => Promise<OrgSettingsRecord | null>;
   getOrganizationOAuthAccount: (
     organizationId: string,

@@ -4,8 +4,9 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import type { AppMode } from "@/functions/get-app-config";
 
-export function OrganizationSwitcher() {
+export function OrganizationSwitcher({ appMode }: { appMode: AppMode }) {
   const { open } = useSidebar();
   return (
     <SidebarMenu>
@@ -13,6 +14,7 @@ export function OrganizationSwitcher() {
         <BetterAuthOrganizationSwitcher
           align="start"
           className="w-full"
+          hideCreate={appMode === "standalone"}
           hidePersonal
           size={open ? "default" : "icon"}
           variant="ghost"

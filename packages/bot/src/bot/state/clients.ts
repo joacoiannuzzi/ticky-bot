@@ -217,7 +217,7 @@ export const createGitHubClientForTeam = (
   config: BotConfig,
   db: DatabaseContext
 ): ResultAsync<Octokit, AppError> =>
-  ResultAsync.fromPromise(db.getOrganizationBySlackTeam(teamId), (error) =>
+  ResultAsync.fromPromise(db.resolveOrganization(teamId), (error) =>
     createConfigError("Failed to fetch organization", error)
   )
     .andThen((org) => {
@@ -301,7 +301,7 @@ export const createJiraClientForTeam = (
   db: DatabaseContext,
   options: { forceRefresh?: boolean } = {}
 ): ResultAsync<JiraClientResult, AppError> =>
-  ResultAsync.fromPromise(db.getOrganizationBySlackTeam(teamId), (error) =>
+  ResultAsync.fromPromise(db.resolveOrganization(teamId), (error) =>
     createConfigError("Failed to fetch organization", error)
   )
     .andThen((org) => {

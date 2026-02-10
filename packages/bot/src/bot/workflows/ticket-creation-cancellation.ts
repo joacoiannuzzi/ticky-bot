@@ -22,7 +22,7 @@ export const createCancellationGuard = async (params: {
   assertNotCancelled: () => Promise<void>;
   clear: () => Promise<void>;
 }> => {
-  const org = await params.bot.db.getOrganizationBySlackTeam(params.teamId);
+  const org = await params.bot.db.resolveOrganization(params.teamId);
 
   // If workspace is not linked to an organization, cancellation tracking is disabled
   if (!org) {

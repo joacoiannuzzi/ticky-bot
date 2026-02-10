@@ -1,4 +1,4 @@
-import { db } from "@ticky-bot/db";
+import { db, STANDALONE_ORG_ID } from "@ticky-bot/db";
 import * as schema from "@ticky-bot/db/schema/auth";
 import { env } from "@ticky-bot/env/server";
 import { encrypt } from "@ticky-bot/shared/crypto";
@@ -6,7 +6,9 @@ import { betterAuth, type SocialProviders } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, openAPI, organization } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+
+const isStandaloneMode = env.APP_MODE === "standalone";
 
 const getSocialProviders = (): SocialProviders => ({
   ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
@@ -87,7 +89,11 @@ export const auth = betterAuth({
     user: {
       create: {
         async before(user, _context) {
-          // First user ever gets admin role
+          // In standalone mode, all users are admins
+          if (isStandaloneMode) {
+            return { data: { ...user, role: "admin" } };
+          }
+          // In multiple mode, only the first user gets admin role
           const existingUser = await db.query.user.findFirst();
           if (!existingUser) {
             return { data: { ...user, role: "admin" } };
@@ -95,7 +101,34 @@ export const auth = betterAuth({
           return { data: user };
         },
         async after(user, _context) {
-          // Create a default organization for every new user
+          if (isStandaloneMode) {
+            // In standalone mode, add every new user to the default organization
+            const existingMember = await db.query.member.findFirst({
+              where: and(
+                eq(schema.member.organizationId, STANDALONE_ORG_ID),
+                eq(schema.member.userId, user.id)
+              ),
+            });
+
+            if (!existingMember) {
+              // First user becomes owner, subsequent users become members
+              const existingMembers = await db.query.member.findFirst({
+                where: eq(schema.member.organizationId, STANDALONE_ORG_ID),
+              });
+              const role = existingMembers ? "member" : "owner";
+
+              await db.insert(schema.member).values({
+                id: crypto.randomUUID(),
+                organizationId: STANDALONE_ORG_ID,
+                userId: user.id,
+                role,
+                createdAt: new Date(),
+              });
+            }
+            return;
+          }
+
+          // In multiple mode, create a default organization for every new user
           const emailPrefix = user.email.split("@")[0] ?? user.email;
           const slug = emailPrefix.toLowerCase().replace(/[^a-z0-9-]/g, "-");
           const orgId = crypto.randomUUID();
@@ -177,5 +210,16 @@ export const auth = betterAuth({
       updateEmailWithoutVerification: true,
     },
   },
-  plugins: [tanstackStartCookies(), openAPI(), admin(), organization()],
+  plugins: [
+    tanstackStartCookies(),
+    openAPI(),
+    admin(),
+    organization({
+      ...(isStandaloneMode
+        ? {
+            allowUserToCreateOrganization: false,
+          }
+        : {}),
+    }),
+  ],
 });

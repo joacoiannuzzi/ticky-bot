@@ -1,4 +1,5 @@
-import { type DatabaseClient, schema } from "@ticky-bot/db";
+import { type DatabaseClient, STANDALONE_ORG_ID, schema } from "@ticky-bot/db";
+import { env } from "@ticky-bot/env/server";
 import { decrypt } from "@ticky-bot/shared/crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { Result } from "neverthrow";
@@ -18,6 +19,8 @@ import {
 
 const { account, member, organization, organizationApiKey, orgSetting } =
   schema;
+
+const isStandaloneMode = env.APP_MODE === "standalone";
 
 const rolePriority: Record<string, number> = {
   owner: 0,
@@ -62,12 +65,50 @@ export const createOrganizationStore = (db: DatabaseClient) => {
     };
   };
 
+  const getStandaloneOrganization =
+    async (): Promise<OrganizationRecord | null> => {
+      if (!isStandaloneMode) {
+        return null;
+      }
+
+      const result = await db.query.organization.findFirst({
+        where: eq(organization.id, STANDALONE_ORG_ID),
+      });
+
+      if (!result) {
+        return null;
+      }
+
+      return {
+        id: result.id,
+        name: result.name,
+        slug: result.slug,
+        slackTeamId: result.slackTeamId,
+        slackTeamName: result.slackTeamName,
+        slackBotToken: result.slackBotToken
+          ? decrypt(result.slackBotToken)
+          : null,
+        slackBotUserId: result.slackBotUserId,
+        createdAt: result.createdAt,
+      };
+    };
+
+  /**
+   * Resolve the organization for a given Slack team.
+   * In standalone mode, always returns the standalone organization.
+   * In multiple mode, looks up the organization by Slack team ID.
+   */
+  const resolveOrganization = (
+    slackTeamId: string
+  ): Promise<OrganizationRecord | null> =>
+    isStandaloneMode
+      ? getStandaloneOrganization()
+      : getOrganizationBySlackTeam(slackTeamId);
+
   const getOrgSettings = async (
     slackTeamId: string
   ): Promise<OrgSettingsRecord | null> => {
-    const org = await db.query.organization.findFirst({
-      where: eq(organization.slackTeamId, slackTeamId),
-    });
+    const org = await resolveOrganization(slackTeamId);
 
     if (!org) {
       return null;
@@ -321,6 +362,8 @@ export const createOrganizationStore = (db: DatabaseClient) => {
 
   return {
     getOrganizationBySlackTeam,
+    getStandaloneOrganization,
+    resolveOrganization,
     getOrgSettings,
     getOrganizationOAuthAccount,
     updateOAuthAccountTokens,

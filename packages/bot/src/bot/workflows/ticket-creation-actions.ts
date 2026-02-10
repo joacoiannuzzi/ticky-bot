@@ -61,7 +61,7 @@ export const handleCancelAgent = async (
   const channel = parsed.channel.id;
   const teamId = parsed.team.id;
 
-  const org = await bot.db.getOrganizationBySlackTeam(teamId);
+  const org = await bot.db.resolveOrganization(teamId);
 
   // If workspace is linked, check and track cancellation in database
   if (org) {

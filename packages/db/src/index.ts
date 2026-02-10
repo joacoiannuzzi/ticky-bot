@@ -3,12 +3,18 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { env } from "@ticky-bot/env/server";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 
 import * as schema from "./schema";
 
 export * as schema from "./schema";
+
+// Well-known standalone organization constants
+export const STANDALONE_ORG_ID = "standalone-default-org";
+export const STANDALONE_ORG_SLUG = "default";
+export const STANDALONE_ORG_NAME = "Default Organization";
 
 // Remove "file:" prefix if present for Bun SQLite
 const dbPath = env.DATABASE_URL.replace(/^file:/, "");
@@ -35,3 +41,26 @@ if (!migrationsFolder) {
 }
 
 migrate(db, { migrationsFolder });
+
+// In standalone mode, ensure the default organization exists
+if (env.APP_MODE === "standalone") {
+  const existing = db
+    .select()
+    .from(schema.organization)
+    .where(eq(schema.organization.id, STANDALONE_ORG_ID))
+    .get();
+
+  if (!existing) {
+    db.insert(schema.organization)
+      .values({
+        id: STANDALONE_ORG_ID,
+        name: STANDALONE_ORG_NAME,
+        slug: STANDALONE_ORG_SLUG,
+        createdAt: new Date(),
+      })
+      .run();
+    console.log(
+      `✅ Created standalone organization "${STANDALONE_ORG_NAME}" (${STANDALONE_ORG_SLUG})`
+    );
+  }
+}

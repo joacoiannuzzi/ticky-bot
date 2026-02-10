@@ -9,12 +9,17 @@ import {
   SidebarHeader,
   SidebarRail,
 } from "@/components/ui/sidebar";
+import type { AppMode } from "@/functions/get-app-config";
 
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
+  appMode: AppMode;
+}
+
+export function AppSidebar({ appMode, ...props }: AppSidebarProps) {
   return (
     <Sidebar variant="inset" {...props} className="group">
       <SidebarHeader>
-        <OrganizationSwitcher />
+        <OrganizationSwitcher appMode={appMode} />
       </SidebarHeader>
       <SidebarContent>
         <NavMain />

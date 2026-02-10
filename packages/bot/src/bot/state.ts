@@ -47,7 +47,7 @@ export interface BotContext {
 
 const createSlackInstallationLookup =
   (config: BotConfig, db: DatabaseContext) => async (teamId: string) => {
-    const org = await db.getOrganizationBySlackTeam(teamId);
+    const org = await db.resolveOrganization(teamId);
 
     if (org) {
       // 1. OAuth — installed bot token on the org record

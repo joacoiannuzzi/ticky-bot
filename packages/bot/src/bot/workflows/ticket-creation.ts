@@ -164,7 +164,7 @@ const resolveOrganizationId = (
   params: TicketRequestParams
 ): ResultAsync<string, AppError> =>
   ResultAsync.fromPromise(
-    params.bot.db.getOrganizationBySlackTeam(params.teamId),
+    params.bot.db.resolveOrganization(params.teamId),
     (error) => createSlackError("Failed to look up organization", error)
   ).andThen((org) =>
     org

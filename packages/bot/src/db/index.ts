@@ -12,6 +12,8 @@ import type { DatabaseContext } from "./types";
 export const createDatabaseContext = (): DatabaseContext => {
   const {
     getOrganizationBySlackTeam,
+    getStandaloneOrganization,
+    resolveOrganization,
     getOrgSettings,
     getOrganizationOAuthAccount,
     updateOAuthAccountTokens,
@@ -31,6 +33,8 @@ export const createDatabaseContext = (): DatabaseContext => {
 
   return {
     getOrganizationBySlackTeam,
+    getStandaloneOrganization,
+    resolveOrganization,
     getOrgSettings,
     getOrganizationOAuthAccount,
     updateOAuthAccountTokens,
