@@ -57,6 +57,61 @@ function getMessagePermalink(
     });
 }
 
+/** Number of recent channel messages to fetch when mentioned outside a thread */
+const CHANNEL_HISTORY_LIMIT = 15;
+
+/**
+ * Fetch messages for context: thread replies when in a thread,
+ * or recent channel history when mentioned in the main channel.
+ */
+function fetchContextMessages(
+  client: WebClient,
+  event: { channel: string; ts: string; thread_ts?: string }
+): ResultAsync<
+  {
+    messages: readonly {
+      user?: string;
+      type?: string;
+      text?: string;
+      ts?: string;
+      thread_ts?: string;
+    }[];
+  },
+  AppError
+> {
+  if (event.thread_ts) {
+    return ResultAsync.fromPromise(
+      client.conversations.replies({
+        channel: event.channel,
+        ts: event.thread_ts,
+      }),
+      (error) =>
+        createSlackError(
+          `Failed to fetch thread replies for ${event.channel}`,
+          error
+        )
+    ).map((result) => ({ messages: result.messages ?? [] }));
+  }
+
+  // Not in a thread — fetch recent channel messages for surrounding context
+  return ResultAsync.fromPromise(
+    client.conversations.history({
+      channel: event.channel,
+      latest: event.ts,
+      inclusive: true,
+      limit: CHANNEL_HISTORY_LIMIT,
+    }),
+    (error) =>
+      createSlackError(
+        `Failed to fetch channel history for ${event.channel}`,
+        error
+      )
+  ).map((result) => ({
+    // conversations.history returns newest-first; reverse to chronological order
+    messages: (result.messages ?? []).toReversed(),
+  }));
+}
+
 /**
  * Get full thread context including all messages with user names
  */
@@ -64,20 +119,10 @@ export function getThreadContext(
   client: WebClient,
   event: { channel: string; ts: string; thread_ts?: string }
 ): ResultAsync<SlackThread, AppError> {
-  return ResultAsync.fromPromise(
-    client.conversations.replies({
-      channel: event.channel,
-      ts: event.thread_ts || event.ts,
-    }),
-    (error) =>
-      createSlackError(
-        `Failed to fetch thread context for ${event.channel}`,
-        error
-      )
-  ).andThen((replies) => {
-    // Fetch user names for all unique users in the thread
+  return fetchContextMessages(client, event).andThen((replies) => {
+    // Fetch user names for all unique users in the conversation
     const userIds = new Set(
-      (replies.messages || [])
+      replies.messages
         .map((msg) => msg.user)
         .filter((user): user is string => Boolean(user))
     );
@@ -100,16 +145,14 @@ export function getThreadContext(
 
         const userNameMap = new Map<string, string>(userNameEntries);
 
-        const messages: SlackMessage[] = (replies.messages || []).map(
-          (msg) => ({
-            type: msg.type || "message",
-            user: msg.user || "",
-            userName: msg.user ? userNameMap.get(msg.user) : undefined,
-            text: msg.text || "",
-            ts: msg.ts || "",
-            ...(msg.thread_ts !== undefined && { thread_ts: msg.thread_ts }),
-          })
-        );
+        const messages: SlackMessage[] = replies.messages.map((msg) => ({
+          type: msg.type || "message",
+          user: msg.user || "",
+          userName: msg.user ? userNameMap.get(msg.user) : undefined,
+          text: msg.text || "",
+          ts: msg.ts || "",
+          ...(msg.thread_ts !== undefined && { thread_ts: msg.thread_ts }),
+        }));
 
         return {
           messages,
