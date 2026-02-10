@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { env } from "@ticky-bot/env/server";
@@ -16,6 +17,20 @@ const client = new Database(dbPath, { create: true });
 export const db = drizzle({ client, schema });
 export type DatabaseClient = typeof db;
 
-// Run pending migrations on startup (import.meta.url works in both Bun and Vite SSR)
+// Resolve migrations folder. In dev, migrations sit next to this source file
+// (packages/db/src/migrations). In production, Nitro bundles this code into
+// .output/server/_ssr/ while migrations live at .output/server/migrations/,
+// so we check the parent directory as a fallback.
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
-migrate(db, { migrationsFolder: path.join(currentDir, "migrations") });
+const migrationsFolder = [
+  path.join(currentDir, "migrations"),
+  path.join(currentDir, "..", "migrations"),
+].find((dir) => existsSync(path.join(dir, "meta", "_journal.json")));
+
+if (!migrationsFolder) {
+  throw new Error(
+    `Could not find migrations folder. Searched:\n  - ${path.join(currentDir, "migrations")}\n  - ${path.join(currentDir, "..", "migrations")}`
+  );
+}
+
+migrate(db, { migrationsFolder });

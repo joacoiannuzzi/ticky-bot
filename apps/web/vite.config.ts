@@ -6,6 +6,8 @@ import { defineConfig } from "vite";
 import checker from "vite-plugin-checker";
 import tsconfigPaths from "vite-tsconfig-paths";
 
+const isDev = process.env.NODE_ENV !== "production";
+
 export default defineConfig({
   plugins: [
     tsconfigPaths(),
@@ -16,12 +18,15 @@ export default defineConfig({
       preset: "bun",
       plugins: ["./src/app/server/plugins/bot.ts"],
     }),
-    checker({
-      typescript: {
-        tsconfigPath: "./tsconfig.json",
-      },
-    }),
-  ],
+    isDev
+      ? checker({
+          typescript: {
+            tsconfigPath: "./tsconfig.json",
+          },
+          enableBuild: false,
+        })
+      : undefined,
+  ].filter(Boolean),
   server: {
     port: 3001,
   },
