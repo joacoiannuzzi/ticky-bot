@@ -1,6 +1,8 @@
+import type { AppError } from "@bot/utils/errors";
 import type { Octokit } from "@octokit/rest";
 import type { WebClient } from "@slack/web-api";
 import type { Version3Client } from "jira.js";
+import type { ResultAsync } from "neverthrow";
 import { createGitHubTools } from "./tools/github";
 import { createJiraTools } from "./tools/jira";
 import { createSlackTools } from "./tools/slack";
@@ -26,7 +28,7 @@ export const createAgentTools = (params: {
   jiraSiteUrl?: string | undefined;
   getJiraClient?: (options?: {
     forceRefresh?: boolean;
-  }) => Promise<Version3Client>;
+  }) => ResultAsync<Version3Client, AppError>;
   statusMessageTs?: string | undefined;
   minimumFilesRead: number;
   getFilesReadCount: () => number;

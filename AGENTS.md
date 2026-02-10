@@ -25,6 +25,7 @@ The following scripts enforce code conventions:
 The `check:code-style` script (in `scripts/checks/`) enforces:
 - **no-casts**: Disallows type assertions (`as Type`) except `as const`
 - **no-switch**: Disallows switch statements (use `ts-pattern`)
+- **no-throw**: Disallows `throw new Error()` (use `neverthrow` Result or a typed error class)
 - **no-try-catch**: Disallows try-catch blocks (use `neverthrow`)
 
 Run `bun run check` to execute all checks at once.
@@ -37,7 +38,7 @@ Write code that is **accessible, performant, type-safe, and maintainable**. Focu
 
 ### Type Safety & Explicitness
 
-- Use explicit types for function parameters and return values when they enhance clarity
+- Always specify function parameter and return types explicitly
 - Prefer `unknown` over `any` when the type is genuinely unknown
 - Use const assertions (`as const`) for immutable values and literal types
 - Leverage TypeScript's type narrowing instead of type assertions
@@ -46,17 +47,17 @@ Write code that is **accessible, performant, type-safe, and maintainable**. Focu
 ### Modern JavaScript/TypeScript
 
 - Use arrow functions for callbacks and short functions
-- Prefer `for...of` loops over `.forEach()` and indexed `for` loops
+- Use `map`, `filter`, `reduce`, `flatMap` instead of imperative loops or `.forEach()`
 - Use optional chaining (`?.`) and nullish coalescing (`??`) for safer property access
 - Prefer template literals over string concatenation
 - Use destructuring for object and array assignments
-- Use `const` by default, `let` only when reassignment is needed, never `var`
+- Use `const` exclusively; never use `let` or `var`
 
 ### Async & Promises
 
 - Always `await` promises in async functions - don't forget to use the return value
-- Use `async/await` syntax instead of promise chains for better readability
-- Handle errors appropriately in async code with try-catch blocks
+- Use `async/await` for simple sequential flows; use neverthrow `ResultAsync` chaining for error-tracked operations
+- Never use `try-catch`; use `ResultAsync.fromPromise()` to convert throwing APIs
 - Don't use async functions as Promise executors
 
 ### React & JSX
@@ -77,8 +78,9 @@ Write code that is **accessible, performant, type-safe, and maintainable**. Focu
 ### Error Handling & Debugging
 
 - Remove `console.log`, `debugger`, and `alert` statements from production code
-- Throw `Error` objects with descriptive messages, not strings or other values
-- Use `try-catch` blocks meaningfully - don't catch errors just to rethrow them
+- Use `neverthrow` `Result` and `ResultAsync` types for all error handling
+- Never use `throw new Error()` or `try-catch`; use Result types instead
+- Framework-required throws are acceptable (`ORPCError`, `redirect`, custom error subclasses)
 - Prefer early returns over nested conditionals for error cases
 
 ### Code Organization
@@ -102,29 +104,18 @@ Write code that is **accessible, performant, type-safe, and maintainable**. Focu
 - Use top-level regex literals instead of creating them in loops
 - Prefer specific imports over namespace imports
 - Avoid barrel files (index files that re-export everything)
-- Use proper image components (e.g., Next.js `<Image>`) over `<img>` tags
 
 ### Framework-Specific Guidance
-
-**Next.js:**
-
-- Use Next.js `<Image>` component for images
-- Use `next/head` or App Router metadata API for head elements
-- Use Server Components for async data fetching instead of async Client Components
 
 **React 19+:**
 
 - Use ref as a prop instead of `React.forwardRef`
 
-**Solid/Svelte/Vue/Qwik:**
-
-- Use `class` and `for` attributes (not `className` or `htmlFor`)
-
 ---
 
 ## TypeScript & Functional Programming Standards
 
-These rules apply to all `*.ts` and `*.tsx` files. If they conflict with general guidance above, follow these rules.
+These rules apply to all `*.ts` and `*.tsx` files and are consistent with the Core Principles above.
 
 ### Type Safety
 
@@ -345,11 +336,7 @@ function validateUser(data: unknown): Result<User, AppError> {
 function createTicket(data: TicketData): ResultAsync<Ticket, AppError> {
   return validateData(data)
     .andThen((validated) => saveToDatabase(validated))
-    .andThen((saved) => notifySlack(saved))
-    .map((ticket) => {
-      console.log("Ticket created:", ticket.id);
-      return ticket;
-    });
+    .andThen((saved) => notifySlack(saved));
 }
 
 // Pattern 2: Handling errors with fallbacks
@@ -372,7 +359,7 @@ function fetchAllData(): ResultAsync<CombinedData, AppError> {
 function parseJson(text: string): Result<unknown, AppError> {
   return Result.fromThrowable(
     () => JSON.parse(text),
-    (error) => createParseError("Invalid JSON", error)
+    (error) => createValidationError("Invalid JSON")
   )();
 }
 ```

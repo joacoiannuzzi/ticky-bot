@@ -4,8 +4,10 @@
  */
 
 import { fetchProjectMetadata } from "@bot/jira/metadata";
+import type { AppError } from "@bot/utils/errors";
 import { asSchema, tool } from "ai";
 import type { Version3Client } from "jira.js";
+import type { ResultAsync } from "neverthrow";
 import { z } from "zod";
 import { isUnauthorizedError } from "./create-jira-ticket-guards";
 
@@ -93,7 +95,9 @@ export function createGetProjectMetadataTool(
     name: string;
     description?: string;
   }>,
-  getClient?: (options?: { forceRefresh?: boolean }) => Promise<Version3Client>
+  getClient?: (options?: {
+    forceRefresh?: boolean;
+  }) => ResultAsync<Version3Client, AppError>
 ) {
   const projectKeyEnum =
     availableProjects.length > 0 && availableProjects[0]
@@ -158,7 +162,7 @@ Use this metadata to:
         initialResult.isErr() &&
         isUnauthorizedError(initialResult.error) &&
         getClient
-          ? await runFetch(await getClient({ forceRefresh: true }))
+          ? await getClient({ forceRefresh: true }).andThen(runFetch)
           : initialResult;
 
       if (refreshedResult.isErr()) {

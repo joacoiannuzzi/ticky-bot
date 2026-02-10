@@ -2,7 +2,9 @@ import { fetchProjectMetadata } from "@bot/jira/metadata";
 import type { FieldInfo } from "@bot/jira/metadata-fields";
 import { createTicket } from "@bot/jira/tickets";
 import type { JiraIssue, JiraTicket } from "@bot/types";
+import type { AppError } from "@bot/utils/errors";
 import type { Version3Client } from "jira.js";
+import type { ResultAsync } from "neverthrow";
 import { isUnauthorizedError } from "./create-jira-ticket-guards";
 
 type CreateIssueResult = { issue: JiraIssue } | { error: string };
@@ -19,7 +21,9 @@ export const createIssueWithRetry = async (params: {
   client: Version3Client;
   projectKey: string;
   ticket: JiraTicket;
-  getClient?: (options?: { forceRefresh?: boolean }) => Promise<Version3Client>;
+  getClient?: (options?: {
+    forceRefresh?: boolean;
+  }) => ResultAsync<Version3Client, AppError>;
 }): Promise<CreateIssueResult> => {
   const runCreate = (jiraClient: Version3Client) =>
     createTicket(jiraClient, params.projectKey, params.ticket);
@@ -28,7 +32,7 @@ export const createIssueWithRetry = async (params: {
     initialIssueResult.isErr() &&
     isUnauthorizedError(initialIssueResult.error) &&
     params.getClient
-      ? await runCreate(await params.getClient({ forceRefresh: true }))
+      ? await params.getClient({ forceRefresh: true }).andThen(runCreate)
       : initialIssueResult;
 
   if (refreshedIssueResult.isErr()) {
@@ -44,7 +48,9 @@ export const getIssueTypeFields = async (
   client: Version3Client,
   projectKey: string,
   issueTypeName: string,
-  getClient?: (options?: { forceRefresh?: boolean }) => Promise<Version3Client>
+  getClient?: (options?: {
+    forceRefresh?: boolean;
+  }) => ResultAsync<Version3Client, AppError>
 ): Promise<FieldInfo[]> => {
   const runFetch = (jiraClient: Version3Client) =>
     fetchProjectMetadata(jiraClient, projectKey);
@@ -54,7 +60,7 @@ export const getIssueTypeFields = async (
     initialResult.isErr() &&
     isUnauthorizedError(initialResult.error) &&
     getClient
-      ? await runFetch(await getClient({ forceRefresh: true }))
+      ? await getClient({ forceRefresh: true }).andThen(runFetch)
       : initialResult;
 
   if (refreshedResult.isErr()) {

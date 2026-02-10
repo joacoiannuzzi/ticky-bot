@@ -6,7 +6,7 @@ import {
   toDetailedMessage,
 } from "@bot/utils/errors";
 import type { Version3Client } from "jira.js";
-import { ok, Result, ResultAsync } from "neverthrow";
+import { err, ok, Result, ResultAsync } from "neverthrow";
 import type { z } from "zod";
 import { ConfiguredVersion3Client } from "./client-factory";
 import type { FieldInfo } from "./metadata-fields";
@@ -240,7 +240,10 @@ export const fetchProjectEpics = (
         )().unwrapOr({ raw: bodyText })
       : {};
 
-  const runSearch = async () => {
+  const doFetch = async (): Promise<{
+    response: Response;
+    bodyText: string;
+  }> => {
     const response = await fetch(`${config.host}/rest/api/3/search/jql`, {
       method: "POST",
       headers: {
@@ -256,24 +259,25 @@ export const fetchProjectEpics = (
     });
 
     const bodyText = await response.text();
-    const parsedBody = parseBody(bodyText);
-
-    if (!response.ok) {
-      throw createJiraError(
-        `Failed to fetch epics for ${projectKey}: ${response.status} ${response.statusText}`,
-        new Error(bodyText),
-        { statusCode: response.status }
-      );
-    }
-
-    return parsedBody;
+    return { response, bodyText };
   };
 
-  return ResultAsync.fromPromise(runSearch(), (error) =>
-    error instanceof Error
-      ? error
-      : createJiraError(`Failed to fetch epics for ${projectKey}`, error)
+  return ResultAsync.fromPromise(doFetch(), (error) =>
+    createJiraError(`Failed to fetch epics for ${projectKey}`, error)
   )
+    .andThen(({ response, bodyText }) => {
+      const parsedBody = parseBody(bodyText);
+      if (!response.ok) {
+        return err(
+          createJiraError(
+            `Failed to fetch epics for ${projectKey}: ${response.status} ${response.statusText}`,
+            new Error(bodyText),
+            { statusCode: response.status }
+          )
+        );
+      }
+      return ok(parsedBody);
+    })
     .andThen(responseToEpics)
     .orElse((error) => {
       console.error("   ⚠️  Failed to fetch epics:", fallbackDetails(error));

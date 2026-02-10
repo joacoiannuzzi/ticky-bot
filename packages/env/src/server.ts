@@ -107,9 +107,10 @@ const jiraValues = [env.JIRA_HOST, env.JIRA_EMAIL, env.JIRA_API_TOKEN].filter(
 ).length;
 
 if (jiraValues > 0 && jiraValues < 3) {
-  throw new Error(
+  console.error(
     "JIRA_HOST, JIRA_EMAIL, and JIRA_API_TOKEN are required when using Jira API tokens."
   );
+  process.exit(1);
 }
 
 export { env };

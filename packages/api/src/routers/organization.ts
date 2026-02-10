@@ -6,7 +6,7 @@ import { env } from "@ticky-bot/env/server";
 import { decrypt, encrypt } from "@ticky-bot/shared/crypto";
 import { and, eq } from "drizzle-orm";
 import { Version3Client } from "jira.js";
-import { Result, ResultAsync } from "neverthrow";
+import { err, ok, Result, ResultAsync } from "neverthrow";
 import { match } from "ts-pattern";
 import z from "zod";
 
@@ -47,11 +47,11 @@ const jiraApiKeyInputSchema = z.object({
   apiKey: z.string().min(1),
 });
 
-const validateJiraCredentials = async (
+const validateJiraCredentials = (
   host: string,
   email: string,
   apiToken: string
-): Promise<void> => {
+): ResultAsync<void, string> => {
   const normalizedHost = host.endsWith("/") ? host.slice(0, -1) : host;
 
   const jiraClient = new Version3Client({
@@ -61,26 +61,25 @@ const validateJiraCredentials = async (
     },
   });
 
-  const currentUser = await jiraClient.myself
-    .getCurrentUser()
-    .catch((error: unknown) => {
-      const statusText = match(getErrorStatusCode(error))
+  return ResultAsync.fromPromise(
+    jiraClient.myself.getCurrentUser(),
+    (error: unknown) =>
+      match(getErrorStatusCode(error))
         .with(401, () => "Invalid email or API token")
         .with(403, () => "API token lacks required permissions")
         .with(404, () => "Invalid Jira host URL")
         .otherwise(
           (status: number | undefined) =>
             `Request failed with status ${status ?? "unknown"}`
-        );
-      throw new Error(statusText);
-    });
-
-  // Verify the email matches the account
-  if (currentUser.emailAddress?.toLowerCase() !== email.toLowerCase()) {
-    throw new Error(
-      "Email does not match the Jira account associated with this API token"
-    );
-  }
+        )
+  ).andThen((currentUser) => {
+    if (currentUser.emailAddress?.toLowerCase() !== email.toLowerCase()) {
+      return err(
+        "Email does not match the Jira account associated with this API token"
+      );
+    }
+    return ok(undefined);
+  });
 };
 
 const githubApiKeyInputSchema = z.object({
@@ -94,27 +93,26 @@ interface GitHubUserInfo {
   email: string | null;
 }
 
-const fetchGitHubUserInfo = async (token: string): Promise<GitHubUserInfo> => {
+const fetchGitHubUserInfo = (
+  token: string
+): ResultAsync<GitHubUserInfo, string> => {
   const octokit = new Octokit({ auth: token });
 
-  const response = await octokit.users
-    .getAuthenticated()
-    .catch((error: unknown) => {
-      const statusText = match(getErrorStatusCode(error))
+  return ResultAsync.fromPromise(
+    octokit.users.getAuthenticated(),
+    (error: unknown) =>
+      match(getErrorStatusCode(error))
         .with(401, () => "Invalid Personal Access Token")
         .with(403, () => "Token lacks required permissions")
         .otherwise(
           (status: number | undefined) =>
             `Request failed with status ${status ?? "unknown"}`
-        );
-      throw new Error(statusText);
-    });
-
-  return {
+        )
+  ).map((response) => ({
     login: response.data.login,
     userId: response.data.id,
     email: response.data.email ?? null,
-  };
+  }));
 };
 
 const slackApiKeyInputSchema = z.object({
@@ -128,30 +126,29 @@ interface SlackBotInfo {
   botUserId: string;
 }
 
-const fetchSlackBotInfo = async (botToken: string): Promise<SlackBotInfo> => {
+const fetchSlackBotInfo = (
+  botToken: string
+): ResultAsync<SlackBotInfo, string> => {
   const slackClient = new WebClient(botToken);
 
-  const authResult = await slackClient.auth.test().catch((error: unknown) => {
-    const errorMessage = match(getErrorCode(error))
+  return ResultAsync.fromPromise(slackClient.auth.test(), (error: unknown) =>
+    match(getErrorCode(error))
       .with("invalid_auth", () => "Invalid bot token")
       .with("token_revoked", () => "Token has been revoked")
-      .otherwise((code: string | undefined) => code ?? "Authentication failed");
-    throw new Error(errorMessage);
+      .otherwise((code: string | undefined) => code ?? "Authentication failed")
+  ).andThen((authResult) => {
+    if (!authResult.ok) {
+      return err(authResult.error ?? "Authentication failed");
+    }
+    if (!(authResult.team_id && authResult.team && authResult.user_id)) {
+      return err("Missing required fields in Slack response");
+    }
+    return ok({
+      teamId: authResult.team_id,
+      teamName: authResult.team,
+      botUserId: authResult.user_id,
+    });
   });
-
-  if (!authResult.ok) {
-    throw new Error(authResult.error ?? "Authentication failed");
-  }
-
-  if (!(authResult.team_id && authResult.team && authResult.user_id)) {
-    throw new Error("Missing required fields in Slack response");
-  }
-
-  return {
-    teamId: authResult.team_id,
-    teamName: authResult.team,
-    botUserId: authResult.user_id,
-  };
 };
 
 const apiKeyInputSchema = z.discriminatedUnion("provider", [
@@ -633,9 +630,10 @@ const getEncryptedApiKeyData = async (
 ): Promise<EncryptedApiKeyData> => {
   if (apiKey.provider === "jira") {
     // Validate credentials using the provided email
-    const validationResult = await ResultAsync.fromPromise(
-      validateJiraCredentials(apiKey.host, apiKey.email, apiKey.apiKey),
-      (error) => (error instanceof Error ? error.message : "Unknown error")
+    const validationResult = await validateJiraCredentials(
+      apiKey.host,
+      apiKey.email,
+      apiKey.apiKey
     );
 
     if (validationResult.isErr()) {
@@ -654,10 +652,7 @@ const getEncryptedApiKeyData = async (
 
   if (apiKey.provider === "github") {
     // Validate credentials and fetch user info from GitHub API
-    const userInfoResult = await ResultAsync.fromPromise(
-      fetchGitHubUserInfo(apiKey.apiKey),
-      (error) => (error instanceof Error ? error.message : "Unknown error")
-    );
+    const userInfoResult = await fetchGitHubUserInfo(apiKey.apiKey);
 
     if (userInfoResult.isErr()) {
       throw new ORPCError("BAD_REQUEST", {
@@ -676,10 +671,7 @@ const getEncryptedApiKeyData = async (
   }
 
   // slack - Validate credentials and fetch bot info from Slack API
-  const botInfoResult = await ResultAsync.fromPromise(
-    fetchSlackBotInfo(apiKey.botToken),
-    (error) => (error instanceof Error ? error.message : "Unknown error")
-  );
+  const botInfoResult = await fetchSlackBotInfo(apiKey.botToken);
 
   if (botInfoResult.isErr()) {
     throw new ORPCError("BAD_REQUEST", {

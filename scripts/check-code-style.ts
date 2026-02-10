@@ -1,5 +1,6 @@
 import * as noCasts from "./checks/no-casts";
 import * as noSwitch from "./checks/no-switch";
+import * as noThrow from "./checks/no-throw";
 import * as noTryCatch from "./checks/no-try-catch";
 import type { Violation } from "./checks/utils";
 
@@ -9,7 +10,7 @@ interface Check {
   run: () => Violation[];
 }
 
-const checks: Check[] = [noCasts, noSwitch, noTryCatch];
+const checks: Check[] = [noCasts, noSwitch, noThrow, noTryCatch];
 
 const runAllChecks = (): Map<string, Violation[]> => {
   const results = new Map<string, Violation[]>();

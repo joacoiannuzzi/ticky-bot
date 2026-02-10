@@ -88,7 +88,7 @@ export function generateTicketWithAgent(
   statusMessageTs?: string,
   getJiraClient?: (options?: {
     forceRefresh?: boolean;
-  }) => Promise<Version3Client>,
+  }) => ResultAsync<Version3Client, AppError>,
   abortSignal?: AbortSignal
 ): ResultAsync<
   {

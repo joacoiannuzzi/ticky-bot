@@ -13,6 +13,14 @@ interface SlackInstallation {
   botUserId: string | null;
 }
 
+/** Error thrown when Slack Bolt authorize callback fails (framework-required throw). */
+class SlackAuthorizeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SlackAuthorizeError";
+  }
+}
+
 interface SlackAppOptions {
   appToken?: string | undefined;
   signingSecret?: string | undefined;
@@ -41,7 +49,9 @@ export function createSlackApp({
     socketMode: true,
     authorize: async ({ teamId }) => {
       if (!teamId) {
-        throw new Error("Missing Slack team ID for authorization");
+        throw new SlackAuthorizeError(
+          "Missing Slack team ID for authorization"
+        );
       }
 
       const installation = await getInstallation(teamId);
@@ -54,7 +64,9 @@ export function createSlackApp({
         };
       }
 
-      throw new Error("No Slack bot token configured for this workspace");
+      throw new SlackAuthorizeError(
+        "No Slack bot token configured for this workspace"
+      );
     },
   });
 }

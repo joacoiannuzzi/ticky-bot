@@ -5,7 +5,7 @@
 
 import type { FieldInfo } from "@bot/jira/metadata-fields";
 import { postTicketCreated, updateStatusMessage } from "@bot/slack/messages";
-import { getErrorMessage } from "@bot/utils/errors";
+import { type AppError, getErrorMessage } from "@bot/utils/errors";
 import type { WebClient } from "@slack/web-api";
 import { asSchema, tool } from "ai";
 import type { Version3Client } from "jira.js";
@@ -168,7 +168,9 @@ const fetchAccountId = (
 
 const getReporterAccountId = async (params: {
   client: Version3Client;
-  getClient?: (options?: { forceRefresh?: boolean }) => Promise<Version3Client>;
+  getClient?: (options?: {
+    forceRefresh?: boolean;
+  }) => ResultAsync<Version3Client, AppError>;
 }): Promise<string | null> => {
   const result = await fetchAccountId(params.client);
 
@@ -187,8 +189,16 @@ const getReporterAccountId = async (params: {
     return null;
   }
 
-  const refreshedClient = await params.getClient({ forceRefresh: true });
-  const retryResult = await fetchAccountId(refreshedClient);
+  const refreshResult = await params.getClient({ forceRefresh: true });
+  if (refreshResult.isErr()) {
+    console.error(
+      "Failed to refresh Jira client:",
+      getErrorMessage(refreshResult.error)
+    );
+    return null;
+  }
+
+  const retryResult = await fetchAccountId(refreshResult.value);
 
   if (retryResult.isErr()) {
     console.error(
@@ -216,7 +226,9 @@ const applyReporterIfRequired = async <
   input: T;
   fields: readonly FieldInfo[];
   client: Version3Client;
-  getClient?: (options?: { forceRefresh?: boolean }) => Promise<Version3Client>;
+  getClient?: (options?: {
+    forceRefresh?: boolean;
+  }) => ResultAsync<Version3Client, AppError>;
 }): Promise<T> => {
   const reporterRequired = params.fields.some(
     (field) => field.key === "reporter" && field.required
@@ -316,7 +328,9 @@ export function createJiraTicketTool(
   channel: string,
   threadTs: string,
   jiraSiteUrl?: string,
-  getClient?: (options?: { forceRefresh?: boolean }) => Promise<Version3Client>,
+  getClient?: (options?: {
+    forceRefresh?: boolean;
+  }) => ResultAsync<Version3Client, AppError>,
   options?: {
     minimumFilesRead?: number;
     getFilesReadCount?: () => number;

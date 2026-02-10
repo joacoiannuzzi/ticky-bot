@@ -28,9 +28,10 @@ const migrationsFolder = [
 ].find((dir) => existsSync(path.join(dir, "meta", "_journal.json")));
 
 if (!migrationsFolder) {
-  throw new Error(
+  console.error(
     `Could not find migrations folder. Searched:\n  - ${path.join(currentDir, "migrations")}\n  - ${path.join(currentDir, "..", "migrations")}`
   );
+  process.exit(1);
 }
 
 migrate(db, { migrationsFolder });

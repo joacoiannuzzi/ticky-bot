@@ -278,38 +278,27 @@ const runTicketWorkflow = (
     )
     .andThen((ctx) => {
       console.log("🤖 AI agent analyzing conversation and creating ticket...");
-      return ResultAsync.fromSafePromise(
-        generateTicketWithAgent(
-          ctx.aiInfo.model,
-          ctx.githubClient,
-          ctx.jiraClient.client,
-          ctx.thread,
-          ctx.reposToExplore,
-          ctx.availableProjects,
-          params.client,
-          params.event.channel,
-          params.event.ts,
-          ctx.jiraClient.siteUrl,
-          params.statusMessageTs,
-          async (options) => {
-            const result = await params.bot.getJiraClient(
-              params.teamId,
-              options
-            );
-            if (result.isErr()) {
-              throw result.error;
-            }
-            return result.value.client;
-          },
-          params.abortController.signal
-        )
+      return generateTicketWithAgent(
+        ctx.aiInfo.model,
+        ctx.githubClient,
+        ctx.jiraClient.client,
+        ctx.thread,
+        ctx.reposToExplore,
+        ctx.availableProjects,
+        params.client,
+        params.event.channel,
+        params.event.ts,
+        ctx.jiraClient.siteUrl,
+        params.statusMessageTs,
+        (options) =>
+          params.bot
+            .getJiraClient(params.teamId, options)
+            .map((jiraClient) => jiraClient.client),
+        params.abortController.signal
       );
     })
-    .andThen((agentResult) => {
-      params.bot.runtime.unregisterAgent(params.event.ts);
-      return agentResult;
-    })
     .andThen((result) => {
+      params.bot.runtime.unregisterAgent(params.event.ts);
       const durationMs = Date.now() - startTime;
       // Complete the session record with usage data
       return ResultAsync.fromPromise(
