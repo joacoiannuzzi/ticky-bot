@@ -96,8 +96,6 @@ const env = createEnv({
     AI_PROVIDER: z.enum(["openrouter", "openai"]).default("openrouter"),
     AI_API_KEY: z.string().min(1).optional(),
     AI_MODEL: z.string().optional(),
-    // Legacy: kept for backwards compatibility
-    OPENROUTER_API_KEY: z.string().min(1).optional(),
   },
   runtimeEnv: process.env,
   emptyStringAsUndefined: true,

@@ -372,6 +372,27 @@ export const organizationRouter = {
         where: eq(schema.orgSetting.organizationId, input.organizationId),
       });
 
+      const parsedSettings = settings
+        ? {
+            allowedOrgs: parseJsonStringArray(settings.allowedOrgs),
+            allowedRepos: parseJsonStringArray(settings.allowedRepos),
+            updatedAt: settings.updatedAt,
+          }
+        : null;
+
+      const envOrgs =
+        env.APP_MODE === "standalone" && env.GITHUB_ORGS
+          ? env.GITHUB_ORGS.split(",")
+              .map((o) => o.trim())
+              .filter(Boolean)
+          : [];
+      const envRepos =
+        env.APP_MODE === "standalone" && env.GITHUB_REPOS
+          ? env.GITHUB_REPOS.split(",")
+              .map((r) => r.trim())
+              .filter(Boolean)
+          : [];
+
       return {
         organization: {
           id: org.id,
@@ -381,13 +402,9 @@ export const organizationRouter = {
           slackTeamName: org.slackTeamName,
           slackBotUserId: org.slackBotUserId,
         },
-        settings: settings
-          ? {
-              allowedOrgs: parseJsonStringArray(settings.allowedOrgs),
-              allowedRepos: parseJsonStringArray(settings.allowedRepos),
-              updatedAt: settings.updatedAt,
-            }
-          : null,
+        settings: parsedSettings,
+        envGithubOrgs: envOrgs,
+        envGithubRepos: envRepos,
       };
     }),
 
@@ -512,14 +529,52 @@ export const organizationRouter = {
         ),
       });
 
-      return apiKeys
+      const dbResults = apiKeys
         .filter((key) => isApiKeyProvider(key.provider))
         .map((key) => ({
           provider: key.provider,
           configured: Boolean(key.apiKey),
+          source: "database" as const,
           createdAt: key.createdAt,
           updatedAt: key.updatedAt,
         }));
+
+      // In standalone mode, also report env-configured keys
+      if (env.APP_MODE === "standalone") {
+        const dbProviders = new Set(
+          dbResults.filter((r) => r.configured).map((r) => r.provider)
+        );
+
+        const now = new Date();
+
+        const envProviders: ReadonlyArray<{
+          provider: ApiKeyProvider;
+          hasEnv: boolean;
+        }> = [
+          {
+            provider: "jira",
+            hasEnv: Boolean(
+              env.JIRA_HOST && env.JIRA_EMAIL && env.JIRA_API_TOKEN
+            ),
+          },
+          { provider: "github", hasEnv: Boolean(env.GITHUB_TOKEN) },
+          { provider: "slack", hasEnv: Boolean(env.SLACK_BOT_TOKEN) },
+        ];
+
+        const envKeys = envProviders
+          .filter((ep) => ep.hasEnv && !dbProviders.has(ep.provider))
+          .map((ep) => ({
+            provider: ep.provider,
+            configured: true,
+            source: "env" as const,
+            createdAt: now,
+            updatedAt: now,
+          }));
+
+        return [...dbResults, ...envKeys];
+      }
+
+      return dbResults;
     }),
 
   setApiKey: protectedProcedure

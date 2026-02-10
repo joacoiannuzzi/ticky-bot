@@ -19,6 +19,10 @@ import {
 import { client, orpc } from "@/utils/orpc";
 
 type ApiKeyProvider = "jira" | "github" | "slack";
+type ApiKeySource = "database" | "env" | "none";
+
+const isApiKeySource = (value: unknown): value is ApiKeySource =>
+  value === "database" || value === "env" || value === "none";
 
 const withLoadingState = <T,>(
   operation: () => Promise<T>,
@@ -89,15 +93,26 @@ function OrganizationConfigPage() {
     github: false,
   };
 
-  const apiKeyConfigured = useMemo((): Record<ApiKeyProvider, boolean> => {
+  const apiKeyStatus = useMemo((): Record<
+    ApiKeyProvider,
+    { configured: boolean; source: ApiKeySource }
+  > => {
     const data = apiKeysQuery.data ?? [];
-    const findConfigured = (provider: ApiKeyProvider): boolean =>
-      data.find((k) => k.provider === provider)?.configured ?? false;
+    const findStatus = (
+      provider: ApiKeyProvider
+    ): { configured: boolean; source: ApiKeySource } => {
+      const entry = data.find((k) => k.provider === provider && k.configured);
+      if (!entry) {
+        return { configured: false, source: "none" as const };
+      }
+      const source = isApiKeySource(entry.source) ? entry.source : "database";
+      return { configured: true, source };
+    };
 
     return {
-      jira: findConfigured("jira"),
-      github: findConfigured("github"),
-      slack: findConfigured("slack"),
+      jira: findStatus("jira"),
+      github: findStatus("github"),
+      slack: findStatus("slack"),
     };
   }, [apiKeysQuery.data]);
 
@@ -242,7 +257,8 @@ function OrganizationConfigPage() {
 
       <div className="grid gap-6">
         <IntegrationCard
-          apiKeyConfigured={apiKeyConfigured.slack}
+          apiKeyConfigured={apiKeyStatus.slack.configured}
+          apiKeySource={apiKeyStatus.slack.source}
           description="Connect your Slack account and install the bot for workspace automation."
           icon={<Slack className="h-5 w-5" />}
           isOAuthConnecting={isSlackConnecting}
@@ -292,7 +308,8 @@ function OrganizationConfigPage() {
         />
 
         <IntegrationCard
-          apiKeyConfigured={apiKeyConfigured.jira}
+          apiKeyConfigured={apiKeyStatus.jira.configured}
+          apiKeySource={apiKeyStatus.jira.source}
           description="Connect Jira to create tickets and sync metadata."
           icon={<Link2 className="h-5 w-5" />}
           isOAuthConnecting={isJiraConnecting}
@@ -316,7 +333,8 @@ function OrganizationConfigPage() {
         />
 
         <IntegrationCard
-          apiKeyConfigured={apiKeyConfigured.github}
+          apiKeyConfigured={apiKeyStatus.github.configured}
+          apiKeySource={apiKeyStatus.github.source}
           description="Connect GitHub to search repositories and link code."
           icon={<Github className="h-5 w-5" />}
           isOAuthConnecting={isGithubConnecting}
@@ -339,7 +357,9 @@ function OrganizationConfigPage() {
           title="GitHub"
         >
           <GitHubRepositoryAccess
-            githubConnected={githubConnected || apiKeyConfigured.github}
+            envOrgs={settings.data?.envGithubOrgs}
+            envRepos={settings.data?.envGithubRepos}
+            githubConnected={githubConnected || apiKeyStatus.github.configured}
             onSettingsUpdated={() => settings.refetch()}
             organizationId={activeOrgId}
             settings={settings.data?.settings ?? null}

@@ -1,11 +1,14 @@
 import { ORPCError } from "@orpc/server";
 import { db, schema } from "@ticky-bot/db";
+import { env } from "@ticky-bot/env/server";
 import { decrypt, encrypt } from "@ticky-bot/shared/crypto";
 import { eq } from "drizzle-orm";
 import z from "zod";
 
 import type { BotManagerRef } from "../context";
 import { adminProcedure } from "../index";
+
+const isStandaloneMode = env.APP_MODE === "standalone";
 
 // Keys for app settings
 const APP_SETTING_KEYS = {
@@ -106,6 +109,12 @@ export const adminRouter = {
     return {
       appTokenConfigured: Boolean(appToken),
       signingSecretConfigured: Boolean(signingSecret),
+      ...(isStandaloneMode
+        ? {
+            envAppTokenConfigured: Boolean(env.SLACK_APP_TOKEN),
+            envSigningSecretConfigured: Boolean(env.SLACK_SIGNING_SECRET),
+          }
+        : {}),
     };
   }),
 
@@ -161,10 +170,19 @@ export const adminRouter = {
       getSettingPlain(APP_SETTING_KEYS.AI_MODEL),
     ]);
 
+    const envApiKey = env.AI_API_KEY;
+
     return {
       provider: aiProviderSchema.catch("openrouter").parse(provider),
       apiKeyConfigured: Boolean(apiKey),
       model: model ?? null,
+      ...(isStandaloneMode
+        ? {
+            envProvider: env.AI_PROVIDER,
+            envApiKeyConfigured: Boolean(envApiKey),
+            envModel: env.AI_MODEL ?? null,
+          }
+        : {}),
     };
   }),
 

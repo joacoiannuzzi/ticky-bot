@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getErrorMessage } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
@@ -16,6 +17,8 @@ export interface GitHubRepositoryAccessProps {
   githubConnected: boolean;
   settings: RepositorySettings | null;
   onSettingsUpdated: () => void;
+  envOrgs?: readonly string[];
+  envRepos?: readonly string[];
 }
 
 const getSelectLabel = (
@@ -39,7 +42,11 @@ export function GitHubRepositoryAccess({
   githubConnected,
   settings,
   onSettingsUpdated,
+  envOrgs = [],
+  envRepos = [],
 }: GitHubRepositoryAccessProps) {
+  const hasEnvOrgs = envOrgs.length > 0;
+  const hasEnvRepos = envRepos.length > 0;
   const [allowedOrgs, setAllowedOrgs] = useState<string[]>(
     settings?.allowedOrgs ?? []
   );
@@ -155,6 +162,40 @@ export function GitHubRepositoryAccess({
           access
         </p>
       </div>
+
+      {(hasEnvOrgs || hasEnvRepos) && (
+        <div className="space-y-2 rounded-md border bg-muted/50 p-3">
+          <p className="font-medium text-xs">Configured via .env</p>
+          {hasEnvOrgs && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-muted-foreground text-xs">
+                Organizations:
+              </span>
+              {envOrgs.map((org) => (
+                <Badge key={org} variant="secondary">
+                  {org}
+                </Badge>
+              ))}
+            </div>
+          )}
+          {hasEnvRepos && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-muted-foreground text-xs">
+                Repositories:
+              </span>
+              {envRepos.map((repo) => (
+                <Badge key={repo} variant="secondary">
+                  {repo}
+                </Badge>
+              ))}
+            </div>
+          )}
+          <p className="text-muted-foreground text-xs">
+            Update GITHUB_ORGS and GITHUB_REPOS in your .env file to change
+            these.
+          </p>
+        </div>
+      )}
 
       <div className="space-y-4">
         <MultiSelectSection

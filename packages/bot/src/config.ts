@@ -23,8 +23,7 @@ const parseCommaSeparated = (
  * Load and validate configuration from environment variables
  */
 export function loadConfig(): BotConfig {
-  // Support legacy OPENROUTER_API_KEY for backwards compatibility
-  const aiApiKey = env.AI_API_KEY ?? env.OPENROUTER_API_KEY;
+  const aiApiKey = env.AI_API_KEY;
 
   return {
     slack: {

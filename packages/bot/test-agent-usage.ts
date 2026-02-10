@@ -14,9 +14,9 @@ import {
 } from "ai";
 import { z } from "zod";
 
-const apiKey = process.env.OPENROUTER_API_KEY ?? process.env.AI_API_KEY;
+const apiKey = process.env.AI_API_KEY;
 if (!apiKey) {
-  console.error("Set OPENROUTER_API_KEY or AI_API_KEY in .env");
+  console.error("Set AI_API_KEY in .env");
   process.exit(1);
 }
 

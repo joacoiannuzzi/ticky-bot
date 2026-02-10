@@ -352,11 +352,18 @@ function AISettingsCard() {
     });
   };
 
+  const data = aiSettings.data;
+  const hasEnvApiKey = Boolean(data?.envApiKeyConfigured);
+  const isConfigured = Boolean(data?.apiKeyConfigured) || hasEnvApiKey;
+
   const getStatusText = () => {
     if (aiSettings.isLoading) {
       return "Loading...";
     }
-    if (aiSettings.data?.apiKeyConfigured) {
+    if (hasEnvApiKey) {
+      return "Configured via .env";
+    }
+    if (data?.apiKeyConfigured) {
       return "Configured";
     }
     return "Not configured";
@@ -364,8 +371,19 @@ function AISettingsCard() {
   const statusText = getStatusText();
 
   const providerLabel =
-    AI_PROVIDERS.find((p) => p.value === aiSettings.data?.provider)?.label ??
-    "OpenRouter";
+    AI_PROVIDERS.find((p) => p.value === (data?.envProvider ?? data?.provider))
+      ?.label ?? "OpenRouter";
+
+  const getApiKeyLabel = (): string => {
+    if (hasEnvApiKey) {
+      return "Set (from .env)";
+    }
+    if (data?.apiKeyConfigured) {
+      return "Set";
+    }
+    return "Not set";
+  };
+  const apiKeyLabel = getApiKeyLabel();
 
   return (
     <Card>
@@ -375,17 +393,12 @@ function AISettingsCard() {
             <Sparkles className="h-5 w-5" />
             <CardTitle>AI Provider Configuration</CardTitle>
           </div>
-          <Badge
-            variant={
-              aiSettings.data?.apiKeyConfigured ? "secondary" : "outline"
-            }
-          >
+          <Badge variant={isConfigured ? "secondary" : "outline"}>
             {statusText}
           </Badge>
         </div>
         <CardDescription>
           Configure the AI provider and model used for generating responses.
-          Environment variables take precedence over these settings.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -393,67 +406,80 @@ function AISettingsCard() {
           <div className="flex items-center gap-2">
             <span className="text-sm">Provider:</span>
             <Badge variant="secondary">{providerLabel}</Badge>
+            {data?.envProvider ? (
+              <Badge className="text-xs" variant="outline">
+                .env
+              </Badge>
+            ) : null}
           </div>
           <div className="flex items-center gap-2">
             <span className="text-sm">API Key:</span>
-            <Badge
-              variant={
-                aiSettings.data?.apiKeyConfigured ? "secondary" : "outline"
-              }
-            >
-              {aiSettings.data?.apiKeyConfigured ? "Set" : "Not set"}
+            <Badge variant={isConfigured ? "secondary" : "outline"}>
+              {apiKeyLabel}
             </Badge>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-sm">Model:</span>
             <Badge variant="outline">
-              {aiSettings.data?.model ?? "Default"}
+              {data?.envModel ?? data?.model ?? "Default"}
             </Badge>
+            {data?.envModel ? (
+              <Badge className="text-xs" variant="outline">
+                .env
+              </Badge>
+            ) : null}
           </div>
         </div>
 
-        <div className="flex gap-2">
-          <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <Settings2 className="mr-2 h-4 w-4" />
-                {aiSettings.data?.apiKeyConfigured
-                  ? "Update Settings"
-                  : "Configure"}
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Configure AI Provider</DialogTitle>
-                <DialogDescription>
-                  Configure the AI provider settings. These are global settings
-                  that apply to all organizations.
-                </DialogDescription>
-              </DialogHeader>
-              <AISettingsForm
-                currentModel={aiSettings.data?.model ?? null}
-                currentProvider={aiSettings.data?.provider ?? "openrouter"}
-                onSuccess={handleFormSuccess}
-              />
-            </DialogContent>
-          </Dialog>
+        {hasEnvApiKey ? (
+          <p className="text-muted-foreground text-xs">
+            Configured via environment variables (AI_PROVIDER, AI_API_KEY,
+            AI_MODEL). Update your .env file to change these settings.
+          </p>
+        ) : (
+          <>
+            <div className="flex gap-2">
+              <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline">
+                    <Settings2 className="mr-2 h-4 w-4" />
+                    {data?.apiKeyConfigured ? "Update Settings" : "Configure"}
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Configure AI Provider</DialogTitle>
+                    <DialogDescription>
+                      Configure the AI provider settings. These are global
+                      settings that apply to all organizations.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <AISettingsForm
+                    currentModel={data?.model ?? null}
+                    currentProvider={data?.provider ?? "openrouter"}
+                    onSuccess={handleFormSuccess}
+                  />
+                </DialogContent>
+              </Dialog>
 
-          {aiSettings.data?.apiKeyConfigured && (
-            <Button
-              disabled={deleteMutation.isPending}
-              onClick={() => deleteMutation.mutate()}
-              variant="destructive"
-            >
-              <Trash2 className="mr-2 h-4 w-4" />
-              {deleteMutation.isPending ? "Removing..." : "Remove API Key"}
-            </Button>
-          )}
-        </div>
+              {data?.apiKeyConfigured && (
+                <Button
+                  disabled={deleteMutation.isPending}
+                  onClick={() => deleteMutation.mutate()}
+                  variant="destructive"
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  {deleteMutation.isPending ? "Removing..." : "Remove API Key"}
+                </Button>
+              )}
+            </div>
 
-        <p className="text-muted-foreground text-xs">
-          Note: Environment variables (AI_PROVIDER, AI_API_KEY, AI_MODEL) take
-          precedence over these settings.
-        </p>
+            <p className="text-muted-foreground text-xs">
+              Note: Environment variables (AI_PROVIDER, AI_API_KEY, AI_MODEL)
+              take precedence over these settings.
+            </p>
+          </>
+        )}
       </CardContent>
     </Card>
   );
@@ -491,13 +517,22 @@ function SlackSettingsCard() {
     });
   };
 
-  const isConfigured =
-    slackSettings.data?.appTokenConfigured &&
-    slackSettings.data?.signingSecretConfigured;
+  const data = slackSettings.data;
+  const envAppToken = Boolean(data?.envAppTokenConfigured);
+  const envSigningSecret = Boolean(data?.envSigningSecretConfigured);
+  const envFullyConfigured = envAppToken && envSigningSecret;
+
+  const appTokenSet = Boolean(data?.appTokenConfigured) || envAppToken;
+  const signingSecretSet =
+    Boolean(data?.signingSecretConfigured) || envSigningSecret;
+  const isConfigured = appTokenSet && signingSecretSet;
 
   const getStatusText = () => {
     if (slackSettings.isLoading) {
       return "Loading...";
+    }
+    if (envFullyConfigured) {
+      return "Configured via .env";
     }
     if (isConfigured) {
       return "Configured";
@@ -505,6 +540,13 @@ function SlackSettingsCard() {
     return "Not configured";
   };
   const statusText = getStatusText();
+
+  const getFieldLabel = (dbSet: boolean, envSet: boolean): string => {
+    if (envSet) {
+      return "Set (from .env)";
+    }
+    return dbSet ? "Set" : "Not set";
+  };
 
   return (
     <Card>
@@ -519,75 +561,76 @@ function SlackSettingsCard() {
           </Badge>
         </div>
         <CardDescription>
-          Configure the global Slack app credentials for Socket Mode. These are
-          used if not set via environment variables.
+          Configure the global Slack app credentials for Socket Mode.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <span className="text-sm">App Token (SLACK_APP_TOKEN):</span>
-            <Badge
-              variant={
-                slackSettings.data?.appTokenConfigured ? "secondary" : "outline"
-              }
-            >
-              {slackSettings.data?.appTokenConfigured ? "Set" : "Not set"}
+            <span className="text-sm">App Token:</span>
+            <Badge variant={appTokenSet ? "secondary" : "outline"}>
+              {getFieldLabel(Boolean(data?.appTokenConfigured), envAppToken)}
             </Badge>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-sm">
-              Signing Secret (SLACK_SIGNING_SECRET):
-            </span>
-            <Badge
-              variant={
-                slackSettings.data?.signingSecretConfigured
-                  ? "secondary"
-                  : "outline"
-              }
-            >
-              {slackSettings.data?.signingSecretConfigured ? "Set" : "Not set"}
+            <span className="text-sm">Signing Secret:</span>
+            <Badge variant={signingSecretSet ? "secondary" : "outline"}>
+              {getFieldLabel(
+                Boolean(data?.signingSecretConfigured),
+                envSigningSecret
+              )}
             </Badge>
           </div>
         </div>
 
-        <div className="flex gap-2">
-          <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <Key className="mr-2 h-4 w-4" />
-                {isConfigured ? "Update Settings" : "Configure"}
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Configure Slack App</DialogTitle>
-                <DialogDescription>
-                  Enter your Slack app credentials. These are global settings
-                  that apply to all organizations.
-                </DialogDescription>
-              </DialogHeader>
-              <SlackAppSettingsForm onSuccess={handleFormSuccess} />
-            </DialogContent>
-          </Dialog>
+        {envFullyConfigured ? (
+          <p className="text-muted-foreground text-xs">
+            Configured via environment variables (SLACK_APP_TOKEN,
+            SLACK_SIGNING_SECRET). Update your .env file to change these
+            settings.
+          </p>
+        ) : (
+          <>
+            <div className="flex gap-2">
+              <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline">
+                    <Key className="mr-2 h-4 w-4" />
+                    {isConfigured ? "Update Settings" : "Configure"}
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Configure Slack App</DialogTitle>
+                    <DialogDescription>
+                      Enter your Slack app credentials. These are global
+                      settings that apply to all organizations.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <SlackAppSettingsForm onSuccess={handleFormSuccess} />
+                </DialogContent>
+              </Dialog>
 
-          {isConfigured && (
-            <Button
-              disabled={deleteMutation.isPending}
-              onClick={() => deleteMutation.mutate()}
-              variant="destructive"
-            >
-              <Trash2 className="mr-2 h-4 w-4" />
-              {deleteMutation.isPending ? "Removing..." : "Remove"}
-            </Button>
-          )}
-        </div>
+              {Boolean(data?.appTokenConfigured) &&
+                Boolean(data?.signingSecretConfigured) && (
+                  <Button
+                    disabled={deleteMutation.isPending}
+                    onClick={() => deleteMutation.mutate()}
+                    variant="destructive"
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    {deleteMutation.isPending ? "Removing..." : "Remove"}
+                  </Button>
+                )}
+            </div>
 
-        <p className="text-muted-foreground text-xs">
-          Note: Environment variables take precedence over these settings. If
-          SLACK_APP_TOKEN and SLACK_SIGNING_SECRET are set in .env, those will
-          be used instead.
-        </p>
+            <p className="text-muted-foreground text-xs">
+              Note: Environment variables take precedence over these settings.
+              If SLACK_APP_TOKEN and SLACK_SIGNING_SECRET are set in .env, those
+              will be used instead.
+            </p>
+          </>
+        )}
       </CardContent>
     </Card>
   );

@@ -30,6 +30,7 @@ import type { DetailItem } from "@/utils/config-helpers";
 import { client, orpc, queryClient } from "@/utils/orpc";
 
 type ApiKeyProvider = "jira" | "github" | "slack";
+type ApiKeySource = "database" | "env" | "none";
 
 interface IntegrationCardProps {
   title: string;
@@ -51,19 +52,24 @@ interface IntegrationCardProps {
   oauthSecondaryAction?: ReactNode;
   // API Key props
   apiKeyConfigured: boolean;
+  apiKeySource?: ApiKeySource;
   onApiKeyUpdate: () => void;
   // Additional content (e.g., repository access for GitHub)
   children?: ReactNode;
 }
 
-type ConnectionMethod = "oauth" | "apiKey" | "none";
+type ConnectionMethod = "oauth" | "apiKey" | "envKey" | "none";
 
 function getConnectionMethod(
   oauthConnected: boolean,
-  apiKeyConfigured: boolean
+  apiKeyConfigured: boolean,
+  apiKeySource: ApiKeySource
 ): ConnectionMethod {
   if (oauthConnected) {
     return "oauth";
+  }
+  if (apiKeyConfigured && apiKeySource === "env") {
+    return "envKey";
   }
   if (apiKeyConfigured) {
     return "apiKey";
@@ -80,6 +86,9 @@ function getStatusBadge(
   }
   if (method === "oauth") {
     return { text: "Connected via OAuth", variant: "secondary" };
+  }
+  if (method === "envKey") {
+    return { text: "Configured via .env", variant: "secondary" };
   }
   if (method === "apiKey") {
     return { text: "Connected via API Key", variant: "secondary" };
@@ -492,33 +501,21 @@ function ApiKeyFormDialog({
   );
 }
 
-export function IntegrationCard({
-  title,
-  description,
-  icon,
+function ApiKeySection({
   provider,
   organizationId,
-  oauthEnabled = true,
-  oauthConnected,
-  oauthDetails,
-  oauthButtonIcon,
-  oauthButtonLabel,
-  isOAuthLoading,
-  isOAuthConnecting,
-  isOAuthDisconnecting,
-  onOAuthConnect,
-  onOAuthDisconnect,
-  oauthSecondaryAction,
   apiKeyConfigured,
+  isEnvConfigured,
+  oauthConnected,
   onApiKeyUpdate,
-  children,
-}: IntegrationCardProps) {
-  const connectionMethod = getConnectionMethod(
-    oauthConnected,
-    apiKeyConfigured
-  );
-  const statusBadge = getStatusBadge(connectionMethod, isOAuthLoading);
-
+}: {
+  provider: ApiKeyProvider;
+  organizationId: string;
+  apiKeyConfigured: boolean;
+  isEnvConfigured: boolean;
+  oauthConnected: boolean;
+  onApiKeyUpdate: () => void;
+}) {
   const deleteMutation = useMutation({
     mutationFn: () =>
       client.organization.deleteApiKey({
@@ -547,6 +544,91 @@ export function IntegrationCard({
     });
     onApiKeyUpdate();
   };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <h4 className="font-medium text-sm">API Key</h4>
+        {apiKeyConfigured && (
+          <Badge className="text-xs" variant="secondary">
+            {isEnvConfigured ? "From .env" : "Active"}
+          </Badge>
+        )}
+      </div>
+
+      {isEnvConfigured ? (
+        <p className="text-muted-foreground text-xs">
+          Configured via environment variables. To change, update your .env file
+          or set an API key below to override.
+        </p>
+      ) : (
+        <>
+          <div className="flex items-center gap-2">
+            <ApiKeyFormDialog
+              configured={apiKeyConfigured}
+              disabled={oauthConnected}
+              onSuccess={handleApiKeySuccess}
+              organizationId={organizationId}
+              provider={provider}
+            />
+            {apiKeyConfigured && (
+              <Button
+                disabled={deleteMutation.isPending}
+                onClick={() => deleteMutation.mutate()}
+                size="sm"
+                variant="destructive"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span className="ml-2">Remove</span>
+              </Button>
+            )}
+          </div>
+
+          {oauthConnected && !apiKeyConfigured && (
+            <p className="text-muted-foreground text-xs">
+              Disconnect OAuth above to use an API key instead.
+            </p>
+          )}
+          {!(oauthConnected || apiKeyConfigured) && (
+            <p className="text-muted-foreground text-xs">
+              Use an API key for more control over permissions.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function IntegrationCard({
+  title,
+  description,
+  icon,
+  provider,
+  organizationId,
+  oauthEnabled = true,
+  oauthConnected,
+  oauthDetails,
+  oauthButtonIcon,
+  oauthButtonLabel,
+  isOAuthLoading,
+  isOAuthConnecting,
+  isOAuthDisconnecting,
+  onOAuthConnect,
+  onOAuthDisconnect,
+  oauthSecondaryAction,
+  apiKeyConfigured,
+  apiKeySource = "none",
+  onApiKeyUpdate,
+  children,
+}: IntegrationCardProps) {
+  const connectionMethod = getConnectionMethod(
+    oauthConnected,
+    apiKeyConfigured,
+    apiKeySource
+  );
+  const isEnvConfigured = apiKeySource === "env";
+  const statusBadge = getStatusBadge(connectionMethod, isOAuthLoading);
 
   return (
     <Card>
@@ -639,48 +721,14 @@ export function IntegrationCard({
         )}
 
         {/* API Key Section */}
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <h4 className="font-medium text-sm">API Key</h4>
-            {apiKeyConfigured && (
-              <Badge className="text-xs" variant="secondary">
-                Active
-              </Badge>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <ApiKeyFormDialog
-              configured={apiKeyConfigured}
-              disabled={oauthConnected}
-              onSuccess={handleApiKeySuccess}
-              organizationId={organizationId}
-              provider={provider}
-            />
-            {apiKeyConfigured && (
-              <Button
-                disabled={deleteMutation.isPending}
-                onClick={() => deleteMutation.mutate()}
-                size="sm"
-                variant="destructive"
-              >
-                <Trash2 className="h-4 w-4" />
-                <span className="ml-2">Remove</span>
-              </Button>
-            )}
-          </div>
-
-          {oauthConnected && !apiKeyConfigured && (
-            <p className="text-muted-foreground text-xs">
-              Disconnect OAuth above to use an API key instead.
-            </p>
-          )}
-          {!(oauthConnected || apiKeyConfigured) && (
-            <p className="text-muted-foreground text-xs">
-              Use an API key for more control over permissions.
-            </p>
-          )}
-        </div>
+        <ApiKeySection
+          apiKeyConfigured={apiKeyConfigured}
+          isEnvConfigured={isEnvConfigured}
+          oauthConnected={oauthConnected}
+          onApiKeyUpdate={onApiKeyUpdate}
+          organizationId={organizationId}
+          provider={provider}
+        />
 
         {/* Additional content (e.g., repository access for GitHub) */}
         {children && (
