@@ -215,15 +215,20 @@ const getGitHubToken = async (
   userId: string,
   organizationId: string
 ): Promise<string> => {
-  // Priority: Organization API Key > OAuth Token
+  // Priority: OAuth Token > Organization API Key > Env Token (standalone)
+  const oauthToken = await getGitHubOAuthToken(userId);
+  if (oauthToken) {
+    return oauthToken;
+  }
+
   const apiKeyToken = await getGitHubApiKeyToken(organizationId);
   if (apiKeyToken) {
     return apiKeyToken;
   }
 
-  const oauthToken = await getGitHubOAuthToken(userId);
-  if (oauthToken) {
-    return oauthToken;
+  // In standalone mode, fall back to the GITHUB_TOKEN env variable
+  if (env.APP_MODE === "standalone" && env.GITHUB_TOKEN) {
+    return env.GITHUB_TOKEN;
   }
 
   throw new ORPCError("BAD_REQUEST", {
