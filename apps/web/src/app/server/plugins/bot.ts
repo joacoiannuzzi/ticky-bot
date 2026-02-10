@@ -3,7 +3,7 @@ import { ResultAsync } from "neverthrow";
 import { definePlugin } from "nitro";
 
 export default definePlugin(async (nitroApp) => {
-  await botManager.start().catch((error: unknown) => {
+  await botManager.restart().catch((error: unknown) => {
     console.error("Fatal error initializing Ticky Bot plugin:", error);
   });
 

@@ -13,9 +13,8 @@ import {
 } from "@bot/utils/errors";
 import type { Octokit } from "@octokit/rest";
 import type { AppMentionEvent, WebClient } from "@slack/web-api";
-import type { LanguageModel } from "ai";
 import { err, errAsync, okAsync, ResultAsync } from "neverthrow";
-import type { BotContext } from "../state";
+import type { AIModelInfo, BotContext } from "../state";
 import {
   type JiraClientResult,
   normalizeJiraClientResult,
@@ -151,9 +150,9 @@ const handleTicketResult = (
 
 const getValidatedAI = (
   params: TicketRequestParams
-): ResultAsync<LanguageModel, AppError> =>
+): ResultAsync<AIModelInfo, AppError> =>
   params.bot
-    .getAIModel()
+    .getAIModelInfo()
     .mapErr((error) =>
       createSlackError(
         "AI is not configured. Please configure the AI provider in Admin Settings or set AI_API_KEY environment variable.",
@@ -161,34 +160,91 @@ const getValidatedAI = (
       )
     );
 
+const resolveOrganizationId = (
+  params: TicketRequestParams
+): ResultAsync<string, AppError> =>
+  ResultAsync.fromPromise(
+    params.bot.db.getOrganizationBySlackTeam(params.teamId),
+    (error) => createSlackError("Failed to look up organization", error)
+  ).andThen((org) =>
+    org
+      ? okAsync(org.id)
+      : errAsync(
+          createSlackError(
+            "No organization found for this Slack team",
+            new Error("Organization not found")
+          )
+        )
+  );
+
+const createSessionRecord = (
+  params: TicketRequestParams,
+  sessionId: string,
+  organizationId: string,
+  aiInfo: AIModelInfo
+): ResultAsync<void, AppError> =>
+  ResultAsync.fromPromise(
+    params.bot.db.createAgentSession({
+      id: sessionId,
+      organizationId,
+      model: aiInfo.modelId,
+      provider: aiInfo.provider,
+      slackChannelId: params.event.channel,
+      slackThreadTs: params.event.ts,
+      slackUserId: params.event.user,
+      startedAt: new Date(),
+    }),
+    (error) => createSlackError("Failed to create agent session", error)
+  );
+
 const runTicketWorkflow = (
   params: TicketRequestParams
-): ResultAsync<void, AppError> =>
-  getValidatedAI(params)
-    .andThen((ai) => checkCancellation(params).map(() => ({ ai })))
-    .andThen(({ ai }) =>
+): ResultAsync<void, AppError> => {
+  const sessionId = crypto.randomUUID();
+  const startTime = Date.now();
+
+  return getValidatedAI(params)
+    .andThen((aiInfo) =>
+      resolveOrganizationId(params).andThen((organizationId) =>
+        createSessionRecord(params, sessionId, organizationId, aiInfo).map(
+          () => ({ aiInfo, organizationId })
+        )
+      )
+    )
+    .andThen(({ aiInfo, organizationId }) =>
+      checkCancellation(params).map(() => ({ aiInfo, organizationId }))
+    )
+    .andThen(({ aiInfo, organizationId }) =>
       getThreadContext(params.client, params.event).map((thread) => ({
-        ai,
+        aiInfo,
+        organizationId,
         thread,
       }))
     )
-    .andThen(({ ai, thread }) => {
+    .andThen(({ aiInfo, organizationId, thread }) => {
       console.log(`   Found ${thread.messages.length} messages in thread`);
-      return loadClients(params).map((clients) => ({ ai, thread, ...clients }));
-    })
-    .andThen(({ ai, thread, githubClient, jiraClientResult }) =>
-      loadRepositoriesForRequest({
-        bot: params.bot,
-        teamId: params.teamId,
-        githubClient,
-        updateStatus: params.updateStatus,
-      }).map((reposToExplore) => ({
-        ai,
+      return loadClients(params).map((clients) => ({
+        aiInfo,
+        organizationId,
         thread,
-        githubClient,
-        jiraClientResult,
-        reposToExplore,
-      }))
+        ...clients,
+      }));
+    })
+    .andThen(
+      ({ aiInfo, organizationId, thread, githubClient, jiraClientResult }) =>
+        loadRepositoriesForRequest({
+          bot: params.bot,
+          teamId: params.teamId,
+          githubClient,
+          updateStatus: params.updateStatus,
+        }).map((reposToExplore) => ({
+          aiInfo,
+          organizationId,
+          thread,
+          githubClient,
+          jiraClientResult,
+          reposToExplore,
+        }))
     )
     .andThen((ctx) =>
       ResultAsync.fromSafePromise(
@@ -196,14 +252,22 @@ const runTicketWorkflow = (
       ).map(() => ctx)
     )
     .andThen(
-      ({ ai, thread, githubClient, jiraClientResult, reposToExplore }) => {
+      ({
+        aiInfo,
+        organizationId,
+        thread,
+        githubClient,
+        jiraClientResult,
+        reposToExplore,
+      }) => {
         console.log("📋 Fetching available projects from Jira...");
         return fetchProjectsWithRefresh({
           bot: params.bot,
           teamId: params.teamId,
           jiraClient: jiraClientResult,
         }).map(({ jiraClient, projects }) => ({
-          ai,
+          aiInfo,
+          organizationId,
           thread,
           githubClient,
           jiraClient,
@@ -216,7 +280,7 @@ const runTicketWorkflow = (
       console.log("🤖 AI agent analyzing conversation and creating ticket...");
       return ResultAsync.fromSafePromise(
         generateTicketWithAgent(
-          ctx.ai,
+          ctx.aiInfo.model,
           ctx.githubClient,
           ctx.jiraClient.client,
           ctx.thread,
@@ -245,7 +309,35 @@ const runTicketWorkflow = (
       params.bot.runtime.unregisterAgent(params.event.ts);
       return agentResult;
     })
-    .andThen((result) => handleTicketResult(params, result));
+    .andThen((result) => {
+      const durationMs = Date.now() - startTime;
+      // Complete the session record with usage data
+      return ResultAsync.fromPromise(
+        params.bot.db.completeAgentSession(sessionId, {
+          promptTokens: result.tokenUsage.promptTokens,
+          completionTokens: result.tokenUsage.completionTokens,
+          totalTokens: result.tokenUsage.totalTokens,
+          costMicrocents: result.tokenUsage.costMicrocents,
+          durationMs,
+          stepCount: result.stepCount,
+          ticketKeys: result.ticketKeys,
+          toolUsage: result.toolUsage,
+        }),
+        (error) => createSlackError("Failed to complete agent session", error)
+      ).andThen(() => handleTicketResult(params, result));
+    })
+    .orElse((error) => {
+      // Update session on failure/cancellation
+      const isCancelled = isAgentCancelledError(error.cause);
+      const updateSession = isCancelled
+        ? params.bot.db.cancelAgentSession(sessionId)
+        : params.bot.db.failAgentSession(sessionId, getErrorMessage(error));
+
+      return ResultAsync.fromPromise(updateSession, () => error).andThen(() =>
+        err(error)
+      );
+    });
+};
 
 const runTicketRequest = (
   params: TicketRequestParams

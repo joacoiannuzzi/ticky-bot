@@ -1,12 +1,10 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import {
-  BookOpen,
+  BarChart3,
   Home,
   type LucideIcon,
-  MessageSquare,
   Settings,
   Shield,
-  Workflow,
 } from "lucide-react";
 import {
   SidebarGroup,
@@ -34,19 +32,10 @@ const items: NavItem[] = [
     icon: Home,
   },
   {
-    titleKey: "todos",
-    url: "/todos",
-    icon: MessageSquare,
-  },
-  {
-    titleKey: "ai",
-    url: "/ai",
-    icon: BookOpen,
-  },
-  {
-    titleKey: "dashboard",
-    url: "/dashboard",
-    icon: Workflow,
+    titleKey: "admin",
+    url: "/admin/settings",
+    icon: Shield,
+    adminOnly: true,
   },
   {
     titleKey: "config",
@@ -54,10 +43,9 @@ const items: NavItem[] = [
     icon: Settings,
   },
   {
-    titleKey: "admin",
-    url: "/admin/settings",
-    icon: Shield,
-    adminOnly: true,
+    titleKey: "usage",
+    url: "/organization/usage",
+    icon: BarChart3,
   },
 ];
 

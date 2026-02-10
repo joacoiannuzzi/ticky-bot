@@ -1,8 +1,10 @@
 const TICKET_KEY_PATTERN = /\b([A-Z]+-\d+)\b/;
+const TICKET_KEY_PATTERN_GLOBAL = /\b([A-Z]+-\d+)\b/g;
 const TICKET_URL_PATTERN = /https?:\/\/[^\s]+(?:browse|issues)\/([A-Z]+-\d+)/i;
 
 interface JiraTicketToolResult {
   success: boolean;
+  ticketKeys: readonly string[];
   ticketKey?: string | undefined;
   ticketId?: string | undefined;
   ticketUrl?: string | undefined;
@@ -12,19 +14,27 @@ interface JiraTicketToolResult {
 export const extractTicketResultFromText = (
   text: string
 ): JiraTicketToolResult | null => {
-  const ticketKeyMatch = text.match(TICKET_KEY_PATTERN);
+  const allMatches = [...text.matchAll(TICKET_KEY_PATTERN_GLOBAL)];
+  const ticketKeys = [
+    ...new Set(
+      allMatches.map((m) => m[1]).filter((k): k is string => k !== undefined)
+    ),
+  ];
   const urlMatch = text.match(TICKET_URL_PATTERN);
 
-  if (ticketKeyMatch) {
-    const ticketKey = ticketKeyMatch[1];
-    console.log(`   ✅ Found ticket key in response: ${ticketKey}`);
+  if (ticketKeys.length > 0) {
+    const primaryKey = ticketKeys[0];
+    console.log(
+      `   ✅ Found ticket key(s) in response: ${ticketKeys.join(", ")}`
+    );
 
-    const ticketUrl = urlMatch ? urlMatch[0] : `Created ticket ${ticketKey}`;
+    const ticketUrl = urlMatch ? urlMatch[0] : `Created ticket ${primaryKey}`;
 
     return {
       success: true,
-      ticketKey,
-      ticketId: ticketKey,
+      ticketKeys,
+      ticketKey: primaryKey,
+      ticketId: primaryKey,
       ticketUrl,
     };
   }

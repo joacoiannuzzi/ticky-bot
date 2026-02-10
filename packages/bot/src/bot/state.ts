@@ -24,12 +24,19 @@ import {
 } from "./state/clients";
 import { createRuntimeState, type RuntimeState } from "./state/runtime.mutable";
 
+export interface AIModelInfo {
+  readonly model: LanguageModel;
+  readonly modelId: string;
+  readonly provider: string;
+}
+
 export interface BotContext {
   slack: App | null;
   config: BotConfig;
   db: DatabaseContext;
   runtime: RuntimeState;
   getAIModel: () => ResultAsync<LanguageModel, AppError>;
+  getAIModelInfo: () => ResultAsync<AIModelInfo, AppError>;
   getGitHubClient: (teamId: string) => ResultAsync<Octokit, AppError>;
   getJiraClient: (
     teamId: string,
@@ -72,21 +79,27 @@ const createSlackInstallationLookup =
     return null;
   };
 
+const DEFAULT_MODELS: Record<string, string> = {
+  openrouter: "openai/gpt-5.2",
+  openai: "gpt-5.2",
+};
+
 /**
  * Resolve AI settings by checking database first, falling back to config.
  * This allows users to configure AI provider/key/model via the admin UI
  * and have those settings take effect on the next request.
  */
-const resolveAIModel = (
+const resolveAIModelInfo = (
   config: BotConfig,
   db: DatabaseContext
-): ResultAsync<LanguageModel, AppError> =>
+): ResultAsync<AIModelInfo, AppError> =>
   RA.fromPromise(db.getAISettings(), (error) =>
     createConfigError("Failed to load AI settings from database", error)
   ).andThen((dbSettings) => {
     const provider = dbSettings.provider ?? config.ai.provider;
     const apiKey = dbSettings.apiKey ?? config.ai.apiKey;
     const model = dbSettings.model ?? config.ai.model ?? undefined;
+    const modelId = model ?? DEFAULT_MODELS[provider] ?? "unknown";
 
     const client = createAIClient(provider, apiKey, model);
     if (!client) {
@@ -97,7 +110,7 @@ const resolveAIModel = (
         )
       );
     }
-    return okAsync(client);
+    return okAsync({ model: client, modelId, provider });
   });
 
 export const createBot = (
@@ -119,7 +132,8 @@ export const createBot = (
     config,
     db,
     runtime,
-    getAIModel: () => resolveAIModel(config, db),
+    getAIModel: () => resolveAIModelInfo(config, db).map((info) => info.model),
+    getAIModelInfo: () => resolveAIModelInfo(config, db),
     getGitHubClient: (teamId) => createGitHubClientForTeam(teamId, config, db),
     getJiraClient: (teamId, options) =>
       createJiraClientForTeam(teamId, config, db, options),

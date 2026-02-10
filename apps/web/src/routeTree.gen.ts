@@ -23,8 +23,8 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAiSplatRouteImport } from './routes/api/ai/$'
 import { Route as AuthenticatedSidebarTodosRouteImport } from './routes/_authenticated/_sidebar/todos'
 import { Route as AuthenticatedSidebarSuccessRouteImport } from './routes/_authenticated/_sidebar/success'
-import { Route as AuthenticatedSidebarDashboardRouteImport } from './routes/_authenticated/_sidebar/dashboard'
 import { Route as AuthenticatedSidebarAiRouteImport } from './routes/_authenticated/_sidebar/ai'
+import { Route as AuthenticatedSidebarOrganizationUsageRouteImport } from './routes/_authenticated/_sidebar/organization/usage'
 import { Route as AuthenticatedSidebarOrganizationConfigRouteImport } from './routes/_authenticated/_sidebar/organization/config'
 import { Route as AuthenticatedSidebarOrganizationOrganizationViewRouteImport } from './routes/_authenticated/_sidebar/organization/$organizationView'
 import { Route as AuthenticatedSidebarAdminSettingsRouteImport } from './routes/_authenticated/_sidebar/admin/settings'
@@ -103,17 +103,17 @@ const AuthenticatedSidebarSuccessRoute =
     path: '/success',
     getParentRoute: () => AuthenticatedSidebarRouteRoute,
   } as any)
-const AuthenticatedSidebarDashboardRoute =
-  AuthenticatedSidebarDashboardRouteImport.update({
-    id: '/dashboard',
-    path: '/dashboard',
-    getParentRoute: () => AuthenticatedSidebarRouteRoute,
-  } as any)
 const AuthenticatedSidebarAiRoute = AuthenticatedSidebarAiRouteImport.update({
   id: '/ai',
   path: '/ai',
   getParentRoute: () => AuthenticatedSidebarRouteRoute,
 } as any)
+const AuthenticatedSidebarOrganizationUsageRoute =
+  AuthenticatedSidebarOrganizationUsageRouteImport.update({
+    id: '/organization/usage',
+    path: '/organization/usage',
+    getParentRoute: () => AuthenticatedSidebarRouteRoute,
+  } as any)
 const AuthenticatedSidebarOrganizationConfigRoute =
   AuthenticatedSidebarOrganizationConfigRouteImport.update({
     id: '/organization/config',
@@ -145,7 +145,6 @@ export interface FileRoutesByFullPath {
   '/accept-invitation': typeof AcceptInvitationRoute
   '/auth/$authView': typeof AuthAuthViewRoute
   '/ai': typeof AuthenticatedSidebarAiRoute
-  '/dashboard': typeof AuthenticatedSidebarDashboardRoute
   '/success': typeof AuthenticatedSidebarSuccessRoute
   '/todos': typeof AuthenticatedSidebarTodosRoute
   '/api/ai/$': typeof ApiAiSplatRoute
@@ -158,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings': typeof AuthenticatedSidebarAdminSettingsRoute
   '/organization/$organizationView': typeof AuthenticatedSidebarOrganizationOrganizationViewRoute
   '/organization/config': typeof AuthenticatedSidebarOrganizationConfigRoute
+  '/organization/usage': typeof AuthenticatedSidebarOrganizationUsageRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AuthenticatedSidebarIndexRoute
@@ -165,7 +165,6 @@ export interface FileRoutesByTo {
   '/accept-invitation': typeof AcceptInvitationRoute
   '/auth/$authView': typeof AuthAuthViewRoute
   '/ai': typeof AuthenticatedSidebarAiRoute
-  '/dashboard': typeof AuthenticatedSidebarDashboardRoute
   '/success': typeof AuthenticatedSidebarSuccessRoute
   '/todos': typeof AuthenticatedSidebarTodosRoute
   '/api/ai/$': typeof ApiAiSplatRoute
@@ -178,6 +177,7 @@ export interface FileRoutesByTo {
   '/admin/settings': typeof AuthenticatedSidebarAdminSettingsRoute
   '/organization/$organizationView': typeof AuthenticatedSidebarOrganizationOrganizationViewRoute
   '/organization/config': typeof AuthenticatedSidebarOrganizationConfigRoute
+  '/organization/usage': typeof AuthenticatedSidebarOrganizationUsageRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -187,7 +187,6 @@ export interface FileRoutesById {
   '/_authenticated/_sidebar': typeof AuthenticatedSidebarRouteRouteWithChildren
   '/auth/$authView': typeof AuthAuthViewRoute
   '/_authenticated/_sidebar/ai': typeof AuthenticatedSidebarAiRoute
-  '/_authenticated/_sidebar/dashboard': typeof AuthenticatedSidebarDashboardRoute
   '/_authenticated/_sidebar/success': typeof AuthenticatedSidebarSuccessRoute
   '/_authenticated/_sidebar/todos': typeof AuthenticatedSidebarTodosRoute
   '/api/ai/$': typeof ApiAiSplatRoute
@@ -201,6 +200,7 @@ export interface FileRoutesById {
   '/_authenticated/_sidebar/admin/settings': typeof AuthenticatedSidebarAdminSettingsRoute
   '/_authenticated/_sidebar/organization/$organizationView': typeof AuthenticatedSidebarOrganizationOrganizationViewRoute
   '/_authenticated/_sidebar/organization/config': typeof AuthenticatedSidebarOrganizationConfigRoute
+  '/_authenticated/_sidebar/organization/usage': typeof AuthenticatedSidebarOrganizationUsageRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -210,7 +210,6 @@ export interface FileRouteTypes {
     | '/accept-invitation'
     | '/auth/$authView'
     | '/ai'
-    | '/dashboard'
     | '/success'
     | '/todos'
     | '/api/ai/$'
@@ -223,6 +222,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/organization/$organizationView'
     | '/organization/config'
+    | '/organization/usage'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -230,7 +230,6 @@ export interface FileRouteTypes {
     | '/accept-invitation'
     | '/auth/$authView'
     | '/ai'
-    | '/dashboard'
     | '/success'
     | '/todos'
     | '/api/ai/$'
@@ -243,6 +242,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/organization/$organizationView'
     | '/organization/config'
+    | '/organization/usage'
   id:
     | '__root__'
     | '/_authenticated'
@@ -251,7 +251,6 @@ export interface FileRouteTypes {
     | '/_authenticated/_sidebar'
     | '/auth/$authView'
     | '/_authenticated/_sidebar/ai'
-    | '/_authenticated/_sidebar/dashboard'
     | '/_authenticated/_sidebar/success'
     | '/_authenticated/_sidebar/todos'
     | '/api/ai/$'
@@ -265,6 +264,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_sidebar/admin/settings'
     | '/_authenticated/_sidebar/organization/$organizationView'
     | '/_authenticated/_sidebar/organization/config'
+    | '/_authenticated/_sidebar/organization/usage'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -379,18 +379,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSidebarSuccessRouteImport
       parentRoute: typeof AuthenticatedSidebarRouteRoute
     }
-    '/_authenticated/_sidebar/dashboard': {
-      id: '/_authenticated/_sidebar/dashboard'
-      path: '/dashboard'
-      fullPath: '/dashboard'
-      preLoaderRoute: typeof AuthenticatedSidebarDashboardRouteImport
-      parentRoute: typeof AuthenticatedSidebarRouteRoute
-    }
     '/_authenticated/_sidebar/ai': {
       id: '/_authenticated/_sidebar/ai'
       path: '/ai'
       fullPath: '/ai'
       preLoaderRoute: typeof AuthenticatedSidebarAiRouteImport
+      parentRoute: typeof AuthenticatedSidebarRouteRoute
+    }
+    '/_authenticated/_sidebar/organization/usage': {
+      id: '/_authenticated/_sidebar/organization/usage'
+      path: '/organization/usage'
+      fullPath: '/organization/usage'
+      preLoaderRoute: typeof AuthenticatedSidebarOrganizationUsageRouteImport
       parentRoute: typeof AuthenticatedSidebarRouteRoute
     }
     '/_authenticated/_sidebar/organization/config': {
@@ -426,7 +426,6 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedSidebarRouteRouteChildren {
   AuthenticatedSidebarAiRoute: typeof AuthenticatedSidebarAiRoute
-  AuthenticatedSidebarDashboardRoute: typeof AuthenticatedSidebarDashboardRoute
   AuthenticatedSidebarSuccessRoute: typeof AuthenticatedSidebarSuccessRoute
   AuthenticatedSidebarTodosRoute: typeof AuthenticatedSidebarTodosRoute
   AuthenticatedSidebarIndexRoute: typeof AuthenticatedSidebarIndexRoute
@@ -434,12 +433,12 @@ interface AuthenticatedSidebarRouteRouteChildren {
   AuthenticatedSidebarAdminSettingsRoute: typeof AuthenticatedSidebarAdminSettingsRoute
   AuthenticatedSidebarOrganizationOrganizationViewRoute: typeof AuthenticatedSidebarOrganizationOrganizationViewRoute
   AuthenticatedSidebarOrganizationConfigRoute: typeof AuthenticatedSidebarOrganizationConfigRoute
+  AuthenticatedSidebarOrganizationUsageRoute: typeof AuthenticatedSidebarOrganizationUsageRoute
 }
 
 const AuthenticatedSidebarRouteRouteChildren: AuthenticatedSidebarRouteRouteChildren =
   {
     AuthenticatedSidebarAiRoute: AuthenticatedSidebarAiRoute,
-    AuthenticatedSidebarDashboardRoute: AuthenticatedSidebarDashboardRoute,
     AuthenticatedSidebarSuccessRoute: AuthenticatedSidebarSuccessRoute,
     AuthenticatedSidebarTodosRoute: AuthenticatedSidebarTodosRoute,
     AuthenticatedSidebarIndexRoute: AuthenticatedSidebarIndexRoute,
@@ -451,6 +450,8 @@ const AuthenticatedSidebarRouteRouteChildren: AuthenticatedSidebarRouteRouteChil
       AuthenticatedSidebarOrganizationOrganizationViewRoute,
     AuthenticatedSidebarOrganizationConfigRoute:
       AuthenticatedSidebarOrganizationConfigRoute,
+    AuthenticatedSidebarOrganizationUsageRoute:
+      AuthenticatedSidebarOrganizationUsageRoute,
   }
 
 const AuthenticatedSidebarRouteRouteWithChildren =

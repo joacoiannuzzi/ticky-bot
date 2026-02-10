@@ -15,6 +15,13 @@
       "when": 1770525843906,
       "tag": "0001_spicy_amazoness",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1770693417736,
+      "tag": "0002_glorious_wrecking_crew",
+      "breakpoints": true
     }
   ]
 }

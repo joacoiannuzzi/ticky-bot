@@ -101,6 +101,64 @@ export const organizationApiKeyRelations = relations(
   })
 );
 
+// AI agent session tracking
+// Records every AI agent invocation with usage metrics
+export const agentSession = sqliteTable(
+  "agent_session",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    status: text("status").notNull(), // "running" | "completed" | "failed" | "cancelled"
+    model: text("model"), // e.g. "openai/gpt-5.2"
+    provider: text("provider"), // "openrouter" | "openai"
+
+    // Token usage
+    promptTokens: integer("prompt_tokens").default(0).notNull(),
+    completionTokens: integer("completion_tokens").default(0).notNull(),
+    totalTokens: integer("total_tokens").default(0).notNull(),
+
+    // Cost (in microcents for precision, 1 cent = 10_000 microcents)
+    costMicrocents: integer("cost_microcents").default(0).notNull(),
+
+    // Timing
+    durationMs: integer("duration_ms"),
+    stepCount: integer("step_count").default(0).notNull(),
+
+    // Context
+    slackChannelId: text("slack_channel_id"),
+    slackThreadTs: text("slack_thread_ts"),
+    slackUserId: text("slack_user_id"),
+    ticketKeys: text("ticket_key"), // JSON array of ticket keys e.g. '["BACK-28","FRONT-10"]'
+    toolUsage: text("tool_usage"), // JSON of ToolUsageStats
+
+    // Error info
+    errorMessage: text("error_message"),
+
+    // Timestamps
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    index("agent_session_org_idx").on(table.organizationId),
+    index("agent_session_org_started_idx").on(
+      table.organizationId,
+      table.startedAt
+    ),
+  ]
+);
+
+export const agentSessionRelations = relations(agentSession, ({ one }) => ({
+  organization: one(organization, {
+    fields: [agentSession.organizationId],
+    references: [organization.id],
+  }),
+}));
+
 // Global app settings (admin-only)
 // Stores encrypted values for sensitive configuration
 export const appSettings = sqliteTable("app_settings", {

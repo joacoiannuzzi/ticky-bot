@@ -9,7 +9,12 @@ import type { AppError } from "@bot/utils/errors";
 import { createSlackError } from "@bot/utils/errors";
 import type { Octokit } from "@octokit/rest";
 import type { WebClient } from "@slack/web-api";
-import { type LanguageModel, stepCountIs, ToolLoopAgent } from "ai";
+import {
+  type LanguageModel,
+  type LanguageModelUsage,
+  stepCountIs,
+  ToolLoopAgent,
+} from "ai";
 import type { Version3Client } from "jira.js";
 import { ResultAsync } from "neverthrow";
 import { isDevtoolsEnabled } from "./devtools";
@@ -30,6 +35,40 @@ import {
   summarizeToolUsage,
   type ToolUsageStats,
 } from "./tools/tracker";
+
+export interface TokenUsage {
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+  readonly totalTokens: number;
+  readonly costMicrocents: number;
+}
+
+/** Dollars to microcents (1 dollar = 1_000_000 microcents) */
+const DOLLARS_TO_MICROCENTS = 1_000_000;
+
+/**
+ * Extract the total cost in microcents from step-level usage data.
+ * OpenRouter includes `cost` (in dollars) in the raw usage object per step.
+ */
+function extractCostMicrocents(
+  steps: ReadonlyArray<{ readonly usage: LanguageModelUsage }>
+): number {
+  const totalDollars = steps.reduce((sum, step) => {
+    const raw = step.usage.raw;
+    if (
+      raw !== null &&
+      raw !== undefined &&
+      typeof raw === "object" &&
+      "cost" in raw &&
+      typeof raw.cost === "number"
+    ) {
+      return sum + raw.cost;
+    }
+    return sum;
+  }, 0);
+
+  return Math.round(totalDollars * DOLLARS_TO_MICROCENTS);
+}
 
 export function generateTicketWithAgent(
   model: LanguageModel,
@@ -54,7 +93,10 @@ export function generateTicketWithAgent(
 ): ResultAsync<
   {
     issue: JiraIssue | null;
+    ticketKeys: readonly string[];
     toolUsage: ToolUsageStats;
+    tokenUsage: TokenUsage;
+    stepCount: number;
   },
   AppError
 > {
@@ -174,6 +216,21 @@ export function generateTicketWithAgent(
     console.log("\n📊 Agent execution complete");
     console.log(`   Steps taken: ${result.steps.length}`);
     const toolUsage = summarizeToolUsage(result.steps);
+    const costMicrocents = extractCostMicrocents(result.steps);
+    const tokenUsage: TokenUsage = {
+      promptTokens: result.totalUsage.inputTokens ?? 0,
+      completionTokens: result.totalUsage.outputTokens ?? 0,
+      totalTokens: result.totalUsage.totalTokens ?? 0,
+      costMicrocents,
+    };
+    const stepCount = result.steps.length;
+
+    console.log(
+      `   Token usage: ${tokenUsage.promptTokens} prompt + ${tokenUsage.completionTokens} completion = ${tokenUsage.totalTokens} total`
+    );
+    console.log(
+      `   Cost: $${(costMicrocents / DOLLARS_TO_MICROCENTS).toFixed(6)}`
+    );
 
     if (hasClarificationRequest(result.text)) {
       console.log("   Agent requested clarification from user");
@@ -181,7 +238,10 @@ export function generateTicketWithAgent(
       return ResultAsync.fromSafePromise(
         Promise.resolve({
           issue: null,
+          ticketKeys: [],
           toolUsage,
+          tokenUsage,
+          stepCount,
         })
       );
     }
@@ -219,7 +279,10 @@ export function generateTicketWithAgent(
           id: ticketResult.ticketId,
           self: ticketResult.ticketUrl,
         },
+        ticketKeys: ticketResult.ticketKeys,
         toolUsage,
+        tokenUsage,
+        stepCount,
       })
     );
   });

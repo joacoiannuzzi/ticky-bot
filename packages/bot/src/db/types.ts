@@ -98,6 +98,44 @@ export interface OAuthTokenUpdate {
   scope?: string | null;
 }
 
+export type AgentSessionStatus =
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export interface AgentSessionCreate {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly model?: string | undefined;
+  readonly provider?: string | undefined;
+  readonly slackChannelId?: string | undefined;
+  readonly slackThreadTs?: string | undefined;
+  readonly slackUserId?: string | undefined;
+  readonly startedAt: Date;
+}
+
+export interface AgentSessionComplete {
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+  readonly totalTokens: number;
+  readonly costMicrocents: number;
+  readonly durationMs: number;
+  readonly stepCount: number;
+  readonly ticketKeys?: readonly string[] | undefined;
+  readonly toolUsage?:
+    | Record<
+        string,
+        {
+          readonly total: number;
+          readonly successful: number;
+          readonly failed: number;
+          readonly totalTime: number;
+        }
+      >
+    | undefined;
+}
+
 export interface DatabaseContext {
   getOrganizationBySlackTeam: (
     slackTeamId: string
@@ -133,6 +171,14 @@ export interface DatabaseContext {
   getOrganizationApiKeysStatus: (
     organizationId: string
   ) => Promise<readonly ApiKeyConfiguredStatus[]>;
+  // Agent session tracking
+  createAgentSession: (data: AgentSessionCreate) => Promise<void>;
+  completeAgentSession: (
+    id: string,
+    data: AgentSessionComplete
+  ) => Promise<void>;
+  failAgentSession: (id: string, errorMessage: string) => Promise<void>;
+  cancelAgentSession: (id: string) => Promise<void>;
   // Global app settings
   getSlackAppToken: () => Promise<string | null>;
   getSlackSigningSecret: () => Promise<string | null>;

@@ -4,6 +4,7 @@
 
 import { db } from "@ticky-bot/db";
 import { createAgentCancellationStore } from "./agent-cancellations";
+import { createAgentSessionStore } from "./agent-sessions";
 import { createAppSettingsStore } from "./app-settings";
 import { createOrganizationStore } from "./organizations";
 import type { DatabaseContext } from "./types";
@@ -19,6 +20,12 @@ export const createDatabaseContext = (): DatabaseContext => {
   } = createOrganizationStore(db);
   const { isAgentCancelled, markAgentCancelled, clearAgentCancellation } =
     createAgentCancellationStore(db);
+  const {
+    createAgentSession,
+    completeAgentSession,
+    failAgentSession,
+    cancelAgentSession,
+  } = createAgentSessionStore(db);
   const { getSlackAppToken, getSlackSigningSecret, getAISettings } =
     createAppSettingsStore(db);
 
@@ -32,6 +39,10 @@ export const createDatabaseContext = (): DatabaseContext => {
     isAgentCancelled,
     markAgentCancelled,
     clearAgentCancellation,
+    createAgentSession,
+    completeAgentSession,
+    failAgentSession,
+    cancelAgentSession,
     getSlackAppToken,
     getSlackSigningSecret,
     getAISettings,
@@ -39,6 +50,9 @@ export const createDatabaseContext = (): DatabaseContext => {
 };
 
 export type {
+  AgentSessionComplete,
+  AgentSessionCreate,
+  AgentSessionStatus,
   ApiKeyConfiguredStatus,
   ApiKeyProviderId,
   ApiKeyRecord,
