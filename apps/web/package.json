@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "bun --bun vite build",
+    "build": "bun --bun vite build && cp -r ../../packages/db/src/migrations .output/server/migrations",
     "serve": "bun --bun vite preview",
     "dev": "bun --bun vite dev",
-    "start": "bun run .output/server/index.mjs",
+    "start": "PORT=${PORT:-3001} bun run .output/server/index.mjs",
     "check-types": "tsc --noEmit"
   },
   "dependencies": {

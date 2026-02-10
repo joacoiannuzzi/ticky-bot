@@ -33,7 +33,7 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "serve": "turbo serve",
-    "start": "bun run apps/web/.output/server/index.mjs",
+    "start": "PORT=${PORT:-3001} bun run apps/web/.output/server/index.mjs",
     "check-types": "turbo check-types",
     "lint": "ultracite fix --error-on-warnings",
     "check:immutable": "bun run scripts/check-immutable.ts",
