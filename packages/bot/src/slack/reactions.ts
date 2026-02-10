@@ -95,16 +95,8 @@ export const startClockReactionInterval = (
     return Promise.resolve();
   }
 
-  // Add first emoji immediately
-  addReaction(client, channel, timestamp, loadingEmojis[0]).catch((error) => {
-    console.error("Failed to add initial reaction:", error);
-  });
-
-  // Track which emoji index we're at (0-3)
-  tracker.setIndex(key, 0);
-
   const tick = async (): Promise<void> => {
-    const currentIndex = tracker.getIndex(key) ?? 0;
+    const currentIndex = tracker.getIndex(key) ?? -1;
     const nextIndex = currentIndex + 1;
 
     if (nextIndex >= loadingEmojis.length) {
@@ -121,13 +113,22 @@ export const startClockReactionInterval = (
     }
   };
 
-  const intervalId = setInterval(() => {
+  // Wait the same interval before showing the first emoji
+  const timeoutId = globalThis.setTimeout(() => {
     tick().catch((error) => {
-      console.error("Failed to update loading reaction:", error);
+      console.error("Failed to add initial loading reaction:", error);
     });
+
+    const intervalId = setInterval(() => {
+      tick().catch((error) => {
+        console.error("Failed to update loading reaction:", error);
+      });
+    }, 30_000);
+
+    tracker.setInterval(key, intervalId);
   }, 30_000);
 
-  tracker.setInterval(key, intervalId);
+  tracker.setTimeout(key, timeoutId);
 
   return Promise.resolve();
 };
