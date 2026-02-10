@@ -216,56 +216,49 @@ export const createGitHubClientForTeam = (
   teamId: string,
   config: BotConfig,
   db: DatabaseContext
-): ResultAsync<Octokit, AppError> => {
-  // First, check if we have an environment token configured
-  if (config.github.token) {
-    return ResultAsync.fromSafePromise(
-      Promise.resolve(createGitHubClient(config.github.token))
-    );
-  }
-
-  // Check if this workspace is linked to an organization
-  return ResultAsync.fromPromise(
-    db.getOrganizationBySlackTeam(teamId),
-    (error) => createConfigError("Failed to fetch organization", error)
+): ResultAsync<Octokit, AppError> =>
+  ResultAsync.fromPromise(db.getOrganizationBySlackTeam(teamId), (error) =>
+    createConfigError("Failed to fetch organization", error)
   )
     .andThen((org) => {
       if (!org) {
-        return err(
-          createConfigError(
-            "This Slack workspace is not linked to an organization. Please configure via the web dashboard."
-          )
-        );
+        return ok({ oauthAccount: null, apiKey: null });
       }
-      return ok(org);
-    })
-    .andThen((org) =>
-      // Check for organization API key first
-      ResultAsync.fromPromise(
-        db.getOrganizationApiKey(org.id, "github"),
-        (error) => createConfigError("Failed to fetch GitHub API key", error)
-      ).andThen((apiKey) => {
-        if (apiKey && isGitHubApiKey(apiKey)) {
-          return ok(createGitHubClient(apiKey.apiKey));
-        }
 
-        // Fall back to OAuth account
-        return ResultAsync.fromPromise(
+      // Fetch OAuth account and API key in parallel
+      return ResultAsync.combine([
+        ResultAsync.fromPromise(
           db.getOrganizationOAuthAccount(org.id, "github"),
           (error) => createConfigError("Failed to fetch GitHub account", error)
-        ).andThen((account) => {
-          if (!account) {
-            return err(
-              createConfigError(
-                "GitHub is not configured for this organization. Please connect GitHub or add an API key via the web dashboard."
-              )
-            );
-          }
-          return ok(createGitHubClient(account.accessToken));
-        });
-      })
-    );
-};
+        ),
+        ResultAsync.fromPromise(
+          db.getOrganizationApiKey(org.id, "github"),
+          (error) => createConfigError("Failed to fetch GitHub API key", error)
+        ),
+      ]).map(([oauthAccount, apiKey]) => ({ oauthAccount, apiKey }));
+    })
+    .andThen(({ oauthAccount, apiKey }) => {
+      // 1. OAuth account
+      if (oauthAccount?.accessToken) {
+        return ok(createGitHubClient(oauthAccount.accessToken));
+      }
+
+      // 2. Org API key
+      if (apiKey && isGitHubApiKey(apiKey)) {
+        return ok(createGitHubClient(apiKey.apiKey));
+      }
+
+      // 3. Env var fallback (single-workspace setup)
+      if (config.github.token) {
+        return ok(createGitHubClient(config.github.token));
+      }
+
+      return err(
+        createConfigError(
+          "GitHub is not configured. Set GITHUB_TOKEN environment variable or connect GitHub via the web dashboard."
+        )
+      );
+    });
 
 export interface JiraClientResult {
   client: Version3Client;
@@ -307,84 +300,73 @@ export const createJiraClientForTeam = (
   config: BotConfig,
   db: DatabaseContext,
   options: { forceRefresh?: boolean } = {}
-): ResultAsync<JiraClientResult, AppError> => {
-  // First, check if we have environment-based Jira configuration
-  if (config.jira.basic) {
-    return ResultAsync.fromSafePromise(
-      Promise.resolve({
-        client: createJiraClient(
-          config.jira.basic.host,
-          config.jira.basic.email,
-          config.jira.basic.apiToken
-        ),
-        siteUrl: config.jira.basic.host,
-      })
-    );
-  }
-
-  // Check if this workspace is linked to an organization
-  return ResultAsync.fromPromise(
-    db.getOrganizationBySlackTeam(teamId),
-    (error) => createConfigError("Failed to fetch organization", error)
+): ResultAsync<JiraClientResult, AppError> =>
+  ResultAsync.fromPromise(db.getOrganizationBySlackTeam(teamId), (error) =>
+    createConfigError("Failed to fetch organization", error)
   )
     .andThen((org) => {
       if (!org) {
-        return err(
-          createConfigError(
-            "This Slack workspace is not linked to an organization. Please configure via the web dashboard."
+        return ok({ oauthAccount: null, apiKey: null });
+      }
+
+      // Fetch OAuth account and API key in parallel
+      return ResultAsync.combine([
+        ResultAsync.fromPromise(
+          db.getOrganizationOAuthAccount(org.id, "atlassian"),
+          (error) => createConfigError("Failed to fetch Jira account", error)
+        ),
+        ResultAsync.fromPromise(
+          db.getOrganizationApiKey(org.id, "jira"),
+          (error) => createConfigError("Failed to fetch Jira API key", error)
+        ),
+      ]).map(([oauthAccount, apiKey]) => ({ oauthAccount, apiKey }));
+    })
+    .andThen(({ oauthAccount, apiKey }) => {
+      // 1. OAuth account
+      if (oauthAccount) {
+        const refreshedAccountResult = shouldRefreshToken(
+          oauthAccount,
+          options.forceRefresh ?? false
+        )
+          ? refreshAtlassianToken(oauthAccount, db)
+          : ResultAsync.fromSafePromise(Promise.resolve(oauthAccount));
+
+        return refreshedAccountResult.andThen((refreshedAccount) =>
+          fetchAtlassianSiteInfo(refreshedAccount.accessToken).map(
+            ({ resourceId, siteUrl }) => ({
+              client: createJiraOAuthClient(
+                resourceId,
+                refreshedAccount.accessToken
+              ),
+              siteUrl,
+            })
           )
         );
       }
-      return ok(org);
-    })
-    .andThen((org) =>
-      // Check for organization API key first
-      ResultAsync.fromPromise(
-        db.getOrganizationApiKey(org.id, "jira"),
-        (error) => createConfigError("Failed to fetch Jira API key", error)
-      ).andThen((apiKey) => {
-        if (apiKey && isJiraApiKey(apiKey)) {
-          return ok({
-            client: createJiraClient(apiKey.host, apiKey.email, apiKey.apiKey),
-            siteUrl: apiKey.host,
-          });
-        }
 
-        // Fall back to OAuth account
-        return ResultAsync.fromPromise(
-          db.getOrganizationOAuthAccount(org.id, "atlassian"),
-          (error) => createConfigError("Failed to fetch Jira account", error)
+      // 2. Org API key
+      if (apiKey && isJiraApiKey(apiKey)) {
+        return ok({
+          client: createJiraClient(apiKey.host, apiKey.email, apiKey.apiKey),
+          siteUrl: apiKey.host,
+        });
+      }
+
+      // 3. Env var fallback (single-workspace setup)
+      if (config.jira.basic) {
+        return ok({
+          client: createJiraClient(
+            config.jira.basic.host,
+            config.jira.basic.email,
+            config.jira.basic.apiToken
+          ),
+          siteUrl: config.jira.basic.host,
+        });
+      }
+
+      return err(
+        createConfigError(
+          "Jira is not configured. Set JIRA_HOST, JIRA_EMAIL, and JIRA_API_TOKEN environment variables or connect Jira via the web dashboard."
         )
-          .andThen((account) => {
-            if (!account) {
-              return err(
-                createConfigError(
-                  "Jira is not configured for this organization. Please connect Jira or add an API key via the web dashboard."
-                )
-              );
-            }
-
-            // Refresh token if needed
-            const refreshedAccountResult = shouldRefreshToken(
-              account,
-              options.forceRefresh ?? false
-            )
-              ? refreshAtlassianToken(account, db)
-              : ResultAsync.fromSafePromise(Promise.resolve(account));
-
-            return refreshedAccountResult;
-          })
-          .andThen((refreshedAccount) =>
-            fetchAtlassianSiteInfo(refreshedAccount.accessToken).map(
-              ({ resourceId, siteUrl }) => ({
-                client: createJiraOAuthClient(
-                  resourceId,
-                  refreshedAccount.accessToken
-                ),
-                siteUrl,
-              })
-            )
-          );
-      })
-    );
-};
+      );
+    });

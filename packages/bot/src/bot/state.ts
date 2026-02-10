@@ -39,26 +39,37 @@ export interface BotContext {
 }
 
 const createSlackInstallationLookup =
-  (db: DatabaseContext) => async (teamId: string) => {
+  (config: BotConfig, db: DatabaseContext) => async (teamId: string) => {
     const org = await db.getOrganizationBySlackTeam(teamId);
-    if (!org) {
-      return null;
+
+    if (org) {
+      // 1. OAuth — installed bot token on the org record
+      if (org.slackBotToken) {
+        return {
+          botToken: org.slackBotToken,
+          botUserId: org.slackBotUserId,
+        };
+      }
+
+      // 2. API key — per-org Slack API key
+      const apiKey = await db.getOrganizationApiKey(org.id, "slack");
+      if (apiKey && isSlackApiKey(apiKey)) {
+        return {
+          botToken: apiKey.botToken,
+          botUserId: apiKey.botUserId,
+        };
+      }
     }
 
-    // Check for API key first
-    const apiKey = await db.getOrganizationApiKey(org.id, "slack");
-    if (apiKey && isSlackApiKey(apiKey)) {
+    // 3. Env var fallback (single-workspace setup)
+    if (config.slack.botToken) {
       return {
-        botToken: apiKey.botToken,
+        botToken: config.slack.botToken,
         botUserId: null,
       };
     }
 
-    // Fall back to installed bot token
-    return {
-      botToken: org.slackBotToken,
-      botUserId: org.slackBotUserId,
-    };
+    return null;
   };
 
 /**
@@ -93,7 +104,7 @@ export const createBot = (
   config: BotConfig,
   db: DatabaseContext
 ): BotContext => {
-  const getInstallation = createSlackInstallationLookup(db);
+  const getInstallation = createSlackInstallationLookup(config, db);
 
   const app = createSlackApp({
     appToken: config.slack.appToken,

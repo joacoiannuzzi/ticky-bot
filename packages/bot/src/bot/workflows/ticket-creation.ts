@@ -177,14 +177,12 @@ const runTicketWorkflow = (
       return loadClients(params).map((clients) => ({ ai, thread, ...clients }));
     })
     .andThen(({ ai, thread, githubClient, jiraClientResult }) =>
-      ResultAsync.fromSafePromise(
-        loadRepositoriesForRequest({
-          bot: params.bot,
-          teamId: params.teamId,
-          githubClient,
-          updateStatus: params.updateStatus,
-        })
-      ).map((reposToExplore) => ({
+      loadRepositoriesForRequest({
+        bot: params.bot,
+        teamId: params.teamId,
+        githubClient,
+        updateStatus: params.updateStatus,
+      }).map((reposToExplore) => ({
         ai,
         thread,
         githubClient,

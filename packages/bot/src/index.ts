@@ -28,20 +28,16 @@ const loadSlackCredentialsFromDb = async (
   config: BotConfig,
   db: DatabaseContext
 ): Promise<BotConfig> => {
-  // If already configured from env, use those
-  if (config.slack.appToken && config.slack.signingSecret) {
-    return config;
-  }
-
-  // Try to load from database
+  // Try to load from database first, fall back to env vars
   const dbAppToken = await db.getSlackAppToken();
   const dbSigningSecret = await db.getSlackSigningSecret();
 
   return {
     ...config,
     slack: {
-      appToken: config.slack.appToken ?? dbAppToken ?? undefined,
-      signingSecret: config.slack.signingSecret ?? dbSigningSecret ?? undefined,
+      ...config.slack,
+      appToken: dbAppToken ?? config.slack.appToken,
+      signingSecret: dbSigningSecret ?? config.slack.signingSecret,
     },
   };
 };

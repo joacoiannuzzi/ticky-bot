@@ -66,6 +66,7 @@ const env = createEnv({
     APP_BASE_URL: z.url(),
 
     SLACK_APP_TOKEN: z.string().min(1).optional(),
+    SLACK_BOT_TOKEN: z.string().min(1).optional(),
     SLACK_SIGNING_SECRET: z.string().min(1).optional(),
 
     GITHUB_CLIENT_ID: z.string().min(1).optional(),
@@ -84,6 +85,8 @@ const env = createEnv({
       .default("read:jira-user read:jira-work write:jira-work offline_access"),
 
     GITHUB_TOKEN: z.string().trim().min(1).optional(),
+    GITHUB_ORGS: z.string().optional(),
+    GITHUB_REPOS: z.string().optional(),
 
     JIRA_HOST: z.url().optional(),
     JIRA_EMAIL: z.string().trim().email().optional(),

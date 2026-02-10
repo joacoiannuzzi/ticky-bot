@@ -74,10 +74,13 @@ export interface JiraIssue {
 export interface BotConfig {
   slack: {
     appToken?: string | undefined;
+    botToken?: string | undefined;
     signingSecret?: string | undefined;
   };
   github: {
     token?: string | undefined;
+    allowedOrgs?: readonly string[] | undefined;
+    allowedRepos?: readonly string[] | undefined;
   };
   jira: {
     basic?:
