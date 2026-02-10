@@ -5,7 +5,11 @@
 
 import { type db, schema } from "@ticky-bot/db";
 import { eq } from "drizzle-orm";
-import type { AgentSessionComplete, AgentSessionCreate } from "./types";
+import type {
+  AgentSessionComplete,
+  AgentSessionCreate,
+  AgentSessionUsage,
+} from "./types";
 
 const { agentSession } = schema;
 
@@ -54,7 +58,8 @@ export const createAgentSessionStore = (_db: DatabaseClient) => {
 
   const failAgentSession = async (
     id: string,
-    errorMessage: string
+    errorMessage: string,
+    usage?: AgentSessionUsage
   ): Promise<void> => {
     await _db
       .update(agentSession)
@@ -63,17 +68,36 @@ export const createAgentSessionStore = (_db: DatabaseClient) => {
         errorMessage,
         completedAt: new Date(),
         durationMs: await computeDurationMs(_db, id),
+        ...(usage && {
+          promptTokens: usage.promptTokens,
+          completionTokens: usage.completionTokens,
+          totalTokens: usage.totalTokens,
+          costMicrocents: usage.costMicrocents,
+          stepCount: usage.stepCount,
+          toolUsage: usage.toolUsage ? JSON.stringify(usage.toolUsage) : null,
+        }),
       })
       .where(eq(agentSession.id, id));
   };
 
-  const cancelAgentSession = async (id: string): Promise<void> => {
+  const cancelAgentSession = async (
+    id: string,
+    usage?: AgentSessionUsage
+  ): Promise<void> => {
     await _db
       .update(agentSession)
       .set({
         status: "cancelled",
         completedAt: new Date(),
         durationMs: await computeDurationMs(_db, id),
+        ...(usage && {
+          promptTokens: usage.promptTokens,
+          completionTokens: usage.completionTokens,
+          totalTokens: usage.totalTokens,
+          costMicrocents: usage.costMicrocents,
+          stepCount: usage.stepCount,
+          toolUsage: usage.toolUsage ? JSON.stringify(usage.toolUsage) : null,
+        }),
       })
       .where(eq(agentSession.id, id));
   };

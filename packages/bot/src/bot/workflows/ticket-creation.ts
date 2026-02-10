@@ -300,23 +300,39 @@ const runTicketWorkflow = (
     .andThen((result) => {
       params.bot.runtime.unregisterAgent(params.event.ts);
       const durationMs = Date.now() - startTime;
-      // Complete the session record with usage data
+      const usage = {
+        promptTokens: result.tokenUsage.promptTokens,
+        completionTokens: result.tokenUsage.completionTokens,
+        totalTokens: result.tokenUsage.totalTokens,
+        costMicrocents: result.tokenUsage.costMicrocents,
+        stepCount: result.stepCount,
+        toolUsage: result.toolUsage,
+      };
+
+      // Agent returned an error (e.g. ticket extraction failed) — save usage and fail
+      if ("error" in result && typeof result.error === "string") {
+        const errorMessage = result.error;
+        return ResultAsync.fromPromise(
+          params.bot.db.failAgentSession(sessionId, errorMessage, usage),
+          (dbError) => createSlackError("Failed to fail agent session", dbError)
+        ).andThen(() =>
+          err(createSlackError(errorMessage, new Error(errorMessage)))
+        );
+      }
+
+      // Success path — complete the session with full usage data
       return ResultAsync.fromPromise(
         params.bot.db.completeAgentSession(sessionId, {
-          promptTokens: result.tokenUsage.promptTokens,
-          completionTokens: result.tokenUsage.completionTokens,
-          totalTokens: result.tokenUsage.totalTokens,
-          costMicrocents: result.tokenUsage.costMicrocents,
+          ...usage,
           durationMs,
-          stepCount: result.stepCount,
           ticketKeys: result.ticketKeys,
-          toolUsage: result.toolUsage,
         }),
-        (error) => createSlackError("Failed to complete agent session", error)
+        (dbError) =>
+          createSlackError("Failed to complete agent session", dbError)
       ).andThen(() => handleTicketResult(params, result));
     })
     .orElse((error) => {
-      // Update session on failure/cancellation
+      // Update session on failure/cancellation (AI never completed)
       const isCancelled = isAgentCancelledError(error.cause);
       const updateSession = isCancelled
         ? params.bot.db.cancelAgentSession(sessionId)

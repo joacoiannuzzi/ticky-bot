@@ -249,11 +249,18 @@ export function generateTicketWithAgent(
     const ticketResult = extractTicketResultFromText(result.text);
 
     if (!ticketResult?.success) {
-      const error = createSlackError(
-        "Agent did not create a ticket. The AI may need more context or clearer instructions.",
-        new Error("Agent did not create ticket")
+      printToolUsageSummary(toolUsage);
+      return ResultAsync.fromSafePromise(
+        Promise.resolve({
+          issue: null,
+          ticketKeys: [],
+          toolUsage,
+          tokenUsage,
+          stepCount,
+          error:
+            "Agent did not create a ticket. The AI may need more context or clearer instructions.",
+        })
       );
-      return ResultAsync.fromPromise(Promise.reject(error), () => error);
     }
 
     if (
@@ -263,11 +270,17 @@ export function generateTicketWithAgent(
         ticketResult.ticketUrl
       )
     ) {
-      const error = createSlackError(
-        "Ticket created but missing required fields (key, id, or url)",
-        new Error("Missing ticket fields")
+      printToolUsageSummary(toolUsage);
+      return ResultAsync.fromSafePromise(
+        Promise.resolve({
+          issue: null,
+          ticketKeys: [],
+          toolUsage,
+          tokenUsage,
+          stepCount,
+          error: "Ticket created but missing required fields (key, id, or url)",
+        })
       );
-      return ResultAsync.fromPromise(Promise.reject(error), () => error);
     }
 
     printToolUsageSummary(toolUsage);

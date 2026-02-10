@@ -115,14 +115,12 @@ export interface AgentSessionCreate {
   readonly startedAt: Date;
 }
 
-export interface AgentSessionComplete {
+export interface AgentSessionUsage {
   readonly promptTokens: number;
   readonly completionTokens: number;
   readonly totalTokens: number;
   readonly costMicrocents: number;
-  readonly durationMs: number;
   readonly stepCount: number;
-  readonly ticketKeys?: readonly string[] | undefined;
   readonly toolUsage?:
     | Record<
         string,
@@ -134,6 +132,11 @@ export interface AgentSessionComplete {
         }
       >
     | undefined;
+}
+
+export interface AgentSessionComplete extends AgentSessionUsage {
+  readonly durationMs: number;
+  readonly ticketKeys?: readonly string[] | undefined;
 }
 
 export interface DatabaseContext {
@@ -181,8 +184,12 @@ export interface DatabaseContext {
     id: string,
     data: AgentSessionComplete
   ) => Promise<void>;
-  failAgentSession: (id: string, errorMessage: string) => Promise<void>;
-  cancelAgentSession: (id: string) => Promise<void>;
+  failAgentSession: (
+    id: string,
+    errorMessage: string,
+    usage?: AgentSessionUsage
+  ) => Promise<void>;
+  cancelAgentSession: (id: string, usage?: AgentSessionUsage) => Promise<void>;
   // Global app settings
   getSlackAppToken: () => Promise<string | null>;
   getSlackSigningSecret: () => Promise<string | null>;

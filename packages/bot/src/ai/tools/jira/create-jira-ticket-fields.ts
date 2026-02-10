@@ -72,28 +72,43 @@ const buildAcceptanceOverrides = (
   };
 };
 
+const buildArrayFieldKeys = (fields: readonly FieldInfo[]): Set<string> =>
+  new Set(
+    fields.filter((field) => field.type === "array").map((field) => field.key)
+  );
+
+const wrapAsArray = (value: unknown): unknown =>
+  Array.isArray(value) ? value : [value];
+
 const normalizeCustomFields = (
   customFields: Record<string, unknown>,
-  adfFieldKeys: Set<string>
+  adfFieldKeys: Set<string>,
+  arrayFieldKeys: Set<string>
 ): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(customFields).map(([key, value]) => {
-      if (!adfFieldKeys.has(key) || isAdfDocument(value)) {
-        return [key, value];
+      // Ensure array-type fields always receive an array value
+      const normalizedValue =
+        arrayFieldKeys.has(key) && !Array.isArray(value)
+          ? wrapAsArray(value)
+          : value;
+
+      if (!adfFieldKeys.has(key) || isAdfDocument(normalizedValue)) {
+        return [key, normalizedValue];
       }
 
-      if (typeof value === "string") {
-        return [key, buildAdfFromValues(value)];
+      if (typeof normalizedValue === "string") {
+        return [key, buildAdfFromValues(normalizedValue)];
       }
 
       if (
-        Array.isArray(value) &&
-        value.every((item) => typeof item === "string")
+        Array.isArray(normalizedValue) &&
+        normalizedValue.every((item) => typeof item === "string")
       ) {
-        return [key, buildAdfFromValues(value)];
+        return [key, buildAdfFromValues(normalizedValue)];
       }
 
-      return [key, value];
+      return [key, normalizedValue];
     })
   );
 
@@ -117,6 +132,7 @@ export const applyFieldOverrides = <
       field.key === "parent" || EPIC_LINK_FIELD_PATTERN.test(field.name)
   );
   const adfFieldKeys = buildAdfFieldKeys(fields);
+  const arrayFieldKeys = buildArrayFieldKeys(fields);
   const epicOverrides = buildEpicOverrides(epicField, input.epicKey);
   const acceptanceOverrides = buildAcceptanceOverrides(
     acceptanceField,
@@ -133,7 +149,8 @@ export const applyFieldOverrides = <
       : adfFieldKeys;
   const normalizedCustomFields = normalizeCustomFields(
     customFields,
-    normalizedAdfFieldKeys
+    normalizedAdfFieldKeys,
+    arrayFieldKeys
   );
   const acceptanceCriteria =
     acceptanceField && input.acceptanceCriteria?.length

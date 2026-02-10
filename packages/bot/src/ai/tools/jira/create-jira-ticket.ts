@@ -85,6 +85,8 @@ const createTicketSchema = (
         `Custom field values for ALL required custom fields + relevant optional custom fields. Use field keys from getProjectMetadata.
 
 CRITICAL - Field Value Formats:
+- For fields with type "array": ALWAYS wrap the value in an array []
+  Example: {"customfield_10501": [{"name": "Not Started"}]}
 - For fields with allowedValues: Use {name: "value"} or {id: "id"} format from the allowed values
   Example: {"customfield_10532": {"name": "User Report"}}
 - For version fields: Use [{name: "version"}] format
