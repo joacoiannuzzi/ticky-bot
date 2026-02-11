@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./crypto": "./src/crypto.ts"
+    "./*": "./src/*.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit"

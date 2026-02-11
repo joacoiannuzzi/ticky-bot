@@ -20,10 +20,8 @@ import { Route as ApiBotInstallerInstallRouteImport } from './routes/api/bot-ins
 import { Route as ApiBotInstallerDisconnectRouteImport } from './routes/api/bot-installer/disconnect'
 import { Route as ApiBotInstallerCallbackRouteImport } from './routes/api/bot-installer/callback'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as ApiAiSplatRouteImport } from './routes/api/ai/$'
 import { Route as AuthenticatedSidebarTodosRouteImport } from './routes/_authenticated/_sidebar/todos'
 import { Route as AuthenticatedSidebarSuccessRouteImport } from './routes/_authenticated/_sidebar/success'
-import { Route as AuthenticatedSidebarAiRouteImport } from './routes/_authenticated/_sidebar/ai'
 import { Route as AuthenticatedSidebarOrganizationUsageRouteImport } from './routes/_authenticated/_sidebar/organization/usage'
 import { Route as AuthenticatedSidebarOrganizationConfigRouteImport } from './routes/_authenticated/_sidebar/organization/config'
 import { Route as AuthenticatedSidebarOrganizationOrganizationViewRouteImport } from './routes/_authenticated/_sidebar/organization/$organizationView'
@@ -86,11 +84,6 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiAiSplatRoute = ApiAiSplatRouteImport.update({
-  id: '/api/ai/$',
-  path: '/api/ai/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuthenticatedSidebarTodosRoute =
   AuthenticatedSidebarTodosRouteImport.update({
     id: '/todos',
@@ -103,11 +96,6 @@ const AuthenticatedSidebarSuccessRoute =
     path: '/success',
     getParentRoute: () => AuthenticatedSidebarRouteRoute,
   } as any)
-const AuthenticatedSidebarAiRoute = AuthenticatedSidebarAiRouteImport.update({
-  id: '/ai',
-  path: '/ai',
-  getParentRoute: () => AuthenticatedSidebarRouteRoute,
-} as any)
 const AuthenticatedSidebarOrganizationUsageRoute =
   AuthenticatedSidebarOrganizationUsageRouteImport.update({
     id: '/organization/usage',
@@ -144,10 +132,8 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRouteRouteWithChildren
   '/accept-invitation': typeof AcceptInvitationRoute
   '/auth/$authView': typeof AuthAuthViewRoute
-  '/ai': typeof AuthenticatedSidebarAiRoute
   '/success': typeof AuthenticatedSidebarSuccessRoute
   '/todos': typeof AuthenticatedSidebarTodosRoute
-  '/api/ai/$': typeof ApiAiSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/bot-installer/callback': typeof ApiBotInstallerCallbackRoute
   '/api/bot-installer/disconnect': typeof ApiBotInstallerDisconnectRoute
@@ -164,10 +150,8 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRouteRouteWithChildren
   '/accept-invitation': typeof AcceptInvitationRoute
   '/auth/$authView': typeof AuthAuthViewRoute
-  '/ai': typeof AuthenticatedSidebarAiRoute
   '/success': typeof AuthenticatedSidebarSuccessRoute
   '/todos': typeof AuthenticatedSidebarTodosRoute
-  '/api/ai/$': typeof ApiAiSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/bot-installer/callback': typeof ApiBotInstallerCallbackRoute
   '/api/bot-installer/disconnect': typeof ApiBotInstallerDisconnectRoute
@@ -186,10 +170,8 @@ export interface FileRoutesById {
   '/accept-invitation': typeof AcceptInvitationRoute
   '/_authenticated/_sidebar': typeof AuthenticatedSidebarRouteRouteWithChildren
   '/auth/$authView': typeof AuthAuthViewRoute
-  '/_authenticated/_sidebar/ai': typeof AuthenticatedSidebarAiRoute
   '/_authenticated/_sidebar/success': typeof AuthenticatedSidebarSuccessRoute
   '/_authenticated/_sidebar/todos': typeof AuthenticatedSidebarTodosRoute
-  '/api/ai/$': typeof ApiAiSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/bot-installer/callback': typeof ApiBotInstallerCallbackRoute
   '/api/bot-installer/disconnect': typeof ApiBotInstallerDisconnectRoute
@@ -209,10 +191,8 @@ export interface FileRouteTypes {
     | '/auth'
     | '/accept-invitation'
     | '/auth/$authView'
-    | '/ai'
     | '/success'
     | '/todos'
-    | '/api/ai/$'
     | '/api/auth/$'
     | '/api/bot-installer/callback'
     | '/api/bot-installer/disconnect'
@@ -229,10 +209,8 @@ export interface FileRouteTypes {
     | '/auth'
     | '/accept-invitation'
     | '/auth/$authView'
-    | '/ai'
     | '/success'
     | '/todos'
-    | '/api/ai/$'
     | '/api/auth/$'
     | '/api/bot-installer/callback'
     | '/api/bot-installer/disconnect'
@@ -250,10 +228,8 @@ export interface FileRouteTypes {
     | '/accept-invitation'
     | '/_authenticated/_sidebar'
     | '/auth/$authView'
-    | '/_authenticated/_sidebar/ai'
     | '/_authenticated/_sidebar/success'
     | '/_authenticated/_sidebar/todos'
-    | '/api/ai/$'
     | '/api/auth/$'
     | '/api/bot-installer/callback'
     | '/api/bot-installer/disconnect'
@@ -271,7 +247,6 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRouteRoute: typeof AuthRouteRouteWithChildren
   AcceptInvitationRoute: typeof AcceptInvitationRoute
-  ApiAiSplatRoute: typeof ApiAiSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiBotInstallerCallbackRoute: typeof ApiBotInstallerCallbackRoute
   ApiBotInstallerDisconnectRoute: typeof ApiBotInstallerDisconnectRoute
@@ -358,13 +333,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/ai/$': {
-      id: '/api/ai/$'
-      path: '/api/ai/$'
-      fullPath: '/api/ai/$'
-      preLoaderRoute: typeof ApiAiSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_authenticated/_sidebar/todos': {
       id: '/_authenticated/_sidebar/todos'
       path: '/todos'
@@ -377,13 +345,6 @@ declare module '@tanstack/react-router' {
       path: '/success'
       fullPath: '/success'
       preLoaderRoute: typeof AuthenticatedSidebarSuccessRouteImport
-      parentRoute: typeof AuthenticatedSidebarRouteRoute
-    }
-    '/_authenticated/_sidebar/ai': {
-      id: '/_authenticated/_sidebar/ai'
-      path: '/ai'
-      fullPath: '/ai'
-      preLoaderRoute: typeof AuthenticatedSidebarAiRouteImport
       parentRoute: typeof AuthenticatedSidebarRouteRoute
     }
     '/_authenticated/_sidebar/organization/usage': {
@@ -425,7 +386,6 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedSidebarRouteRouteChildren {
-  AuthenticatedSidebarAiRoute: typeof AuthenticatedSidebarAiRoute
   AuthenticatedSidebarSuccessRoute: typeof AuthenticatedSidebarSuccessRoute
   AuthenticatedSidebarTodosRoute: typeof AuthenticatedSidebarTodosRoute
   AuthenticatedSidebarIndexRoute: typeof AuthenticatedSidebarIndexRoute
@@ -438,7 +398,6 @@ interface AuthenticatedSidebarRouteRouteChildren {
 
 const AuthenticatedSidebarRouteRouteChildren: AuthenticatedSidebarRouteRouteChildren =
   {
-    AuthenticatedSidebarAiRoute: AuthenticatedSidebarAiRoute,
     AuthenticatedSidebarSuccessRoute: AuthenticatedSidebarSuccessRoute,
     AuthenticatedSidebarTodosRoute: AuthenticatedSidebarTodosRoute,
     AuthenticatedSidebarIndexRoute: AuthenticatedSidebarIndexRoute,
@@ -486,7 +445,6 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRouteRoute: AuthRouteRouteWithChildren,
   AcceptInvitationRoute: AcceptInvitationRoute,
-  ApiAiSplatRoute: ApiAiSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiBotInstallerCallbackRoute: ApiBotInstallerCallbackRoute,
   ApiBotInstallerDisconnectRoute: ApiBotInstallerDisconnectRoute,
@@ -498,10 +456,11 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

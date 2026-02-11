@@ -10,9 +10,6 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/devtools": "catalog:",
-    "@ai-sdk/google": "^3.0.13",
-    "@ai-sdk/react": "^3.0.51",
     "@daveyplate/better-auth-tanstack": "^1.3.6",
     "@daveyplate/better-auth-ui": "^3.3.15",
     "@dnd-kit/core": "^6.3.1",
@@ -38,7 +35,7 @@
     "@ticky-bot/auth": "workspace:*",
     "@ticky-bot/bot": "workspace:*",
     "@ticky-bot/env": "workspace:*",
-    "ai": "catalog:",
+    "@ticky-bot/shared": "workspace:*",
     "better-auth": "catalog:",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -60,8 +57,8 @@
     "recharts": "2.15.4",
     "shadcn": "^3.7.0",
     "sonner": "^2.0.7",
-    "streamdown": "^2.1.0",
     "tailwind-merge": "^3.4.0",
+    "ts-pattern": "catalog:",
     "tailwindcss": "^4.1.18",
     "tw-animate-css": "^1.4.0",
     "vaul": "^1.1.2",

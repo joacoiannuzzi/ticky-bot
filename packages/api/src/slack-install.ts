@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { db, schema } from "@ticky-bot/db";
 import { env } from "@ticky-bot/env/server";
+import { encrypt } from "@ticky-bot/shared/crypto";
 import { and, eq } from "drizzle-orm";
 import z from "zod";
 
@@ -106,9 +107,8 @@ export const updateOrganizationSlackInstall = async (params: {
   slackTeamName: string | null;
   slackBotToken: string;
   slackBotUserId: string | null;
-}) => {
-  const { encrypt } = await import("@ticky-bot/shared/crypto");
-  return db
+}) =>
+  db
     .update(organization)
     .set({
       slackTeamId: params.slackTeamId,
@@ -117,7 +117,6 @@ export const updateOrganizationSlackInstall = async (params: {
       slackBotUserId: params.slackBotUserId,
     })
     .where(eq(organization.id, params.organizationId));
-};
 
 export const clearOrganizationSlackInstall = async (organizationId: string) =>
   db
