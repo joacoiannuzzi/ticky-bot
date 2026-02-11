@@ -81,7 +81,7 @@ export const securityMiddleware = createMiddleware().server(
       throw RATE_LIMITED_RESPONSE.clone();
     }
 
-    setResponseHeaders(new Headers({ ...SECURITY_HEADERS }));
+    setResponseHeaders({ ...SECURITY_HEADERS });
     return next();
   }
 );
