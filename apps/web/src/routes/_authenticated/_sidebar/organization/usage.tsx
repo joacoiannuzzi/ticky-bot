@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Activity,
@@ -7,10 +7,24 @@ import {
   DollarSign,
   Hash,
   Settings,
+  Trash2,
   Zap,
 } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -34,7 +48,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { authClient } from "@/lib/auth-client";
-import { orpc } from "@/utils/orpc";
+import { client, orpc, queryClient } from "@/utils/orpc";
 
 export const Route = createFileRoute(
   "/_authenticated/_sidebar/organization/usage"
@@ -133,6 +147,38 @@ function UsagePage() {
       },
     }),
     enabled: Boolean(activeOrgId),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (sessionId: string) =>
+      client.agentSessions.deleteSession({
+        organizationId: activeOrgId ?? "",
+        sessionId,
+      }),
+    onSuccess: () => {
+      toast.success("Session deleted");
+      queryClient.invalidateQueries({
+        queryKey: orpc.agentSessions.getSessions.queryOptions({
+          input: {
+            organizationId: activeOrgId ?? "",
+            limit: 50,
+            offset: 0,
+            ...(statusFilter !== "all" ? { status: statusFilter } : {}),
+          },
+        }).queryKey,
+      });
+      queryClient.invalidateQueries({
+        queryKey: orpc.agentSessions.getUsageSummary.queryOptions({
+          input: {
+            organizationId: activeOrgId ?? "",
+            days: daysFilter,
+          },
+        }).queryKey,
+      });
+    },
+    onError: (error) => {
+      toast.error(`Failed to delete session: ${error.message}`);
+    },
   });
 
   if (!activeOrgId) {
@@ -313,6 +359,7 @@ function UsagePage() {
                         <TableHead className="text-right">Steps</TableHead>
                         <TableHead>Tickets</TableHead>
                         <TableHead>Started</TableHead>
+                        <TableHead className="w-[60px]" />
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -366,6 +413,44 @@ function UsagePage() {
                           </TableCell>
                           <TableCell className="text-muted-foreground text-xs">
                             {formatDate(session.startedAt)}
+                          </TableCell>
+                          <TableCell>
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button
+                                  aria-label="Delete session"
+                                  size="icon"
+                                  variant="ghost"
+                                >
+                                  <Trash2 className="h-4 w-4 text-muted-foreground" />
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>
+                                    Delete session
+                                  </AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    Are you sure you want to delete this
+                                    session? This action cannot be undone.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                  <AlertDialogAction
+                                    disabled={deleteMutation.isPending}
+                                    onClick={() =>
+                                      deleteMutation.mutate(session.id)
+                                    }
+                                    variant="destructive"
+                                  >
+                                    {deleteMutation.isPending
+                                      ? "Deleting…"
+                                      : "Delete"}
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
                           </TableCell>
                         </TableRow>
                       ))}

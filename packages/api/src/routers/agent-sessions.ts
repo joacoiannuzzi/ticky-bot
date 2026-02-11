@@ -168,4 +168,26 @@ export const agentSessionsRouter = {
         days: input.days,
       };
     }),
+
+  deleteSession: protectedProcedure
+    .input(
+      z.object({
+        organizationId: z.string(),
+        sessionId: z.string(),
+      })
+    )
+    .handler(async ({ input, context }) => {
+      await verifyOrgMember(context.session.user.id, input.organizationId);
+
+      await db
+        .delete(agentSession)
+        .where(
+          and(
+            eq(agentSession.id, input.sessionId),
+            eq(agentSession.organizationId, input.organizationId)
+          )
+        );
+
+      return { success: true };
+    }),
 };
