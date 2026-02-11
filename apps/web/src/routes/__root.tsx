@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/sonner";
+import { getAppConfig } from "@/functions/get-app-config";
 import type { orpc } from "@/utils/orpc";
 import appCss from "../index.css?url";
 
@@ -16,6 +17,10 @@ export interface RouterAppContext {
 }
 
 export const Route = createRootRouteWithContext<RouterAppContext>()({
+  beforeLoad: async () => {
+    const appConfig = await getAppConfig();
+    return { appConfig };
+  },
   head: () => ({
     meta: [
       {
@@ -46,13 +51,15 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 });
 
 function RootDocument() {
+  const { appConfig } = Route.useRouteContext();
+
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
       <body className="h-svh overflow-y-hidden">
-        <Providers>
+        <Providers emailEnabled={appConfig.emailEnabled}>
           <Outlet />
         </Providers>
         <Toaster richColors />

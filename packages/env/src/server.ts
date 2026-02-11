@@ -93,6 +93,9 @@ const env = createEnv({
     JIRA_EMAIL: z.string().trim().email().optional(),
     JIRA_API_TOKEN: z.string().trim().min(1).optional(),
 
+    RESEND_API_KEY: z.string().min(1).optional(),
+    RESEND_FROM_EMAIL: z.string().optional(),
+
     AI_PROVIDER: z.enum(["openrouter", "openai"]).default("openrouter"),
     AI_API_KEY: z.string().min(1).optional(),
     AI_MODEL: z.string().optional(),

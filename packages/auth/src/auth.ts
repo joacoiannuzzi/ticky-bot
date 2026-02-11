@@ -1,5 +1,13 @@
 import { db, STANDALONE_ORG_ID } from "@ticky-bot/db";
 import * as schema from "@ticky-bot/db/schema/auth";
+import {
+  EmailVerification,
+  isEmailEnabled,
+  OrganizationInvitation,
+  PasswordReset,
+  sendEmail,
+  Welcome,
+} from "@ticky-bot/email";
 import { env } from "@ticky-bot/env/server";
 import { encrypt } from "@ticky-bot/shared/crypto";
 import { betterAuth, type SocialProviders } from "better-auth";
@@ -101,6 +109,13 @@ export const auth = betterAuth({
           return { data: user };
         },
         async after(user, _context) {
+          // Send welcome email (fire-and-forget, intentionally not awaited)
+          sendEmail({
+            to: user.email,
+            subject: "Welcome to Ticky Bot",
+            react: Welcome({ name: user.name }),
+          });
+
           if (isStandaloneMode) {
             // In standalone mode, add every new user to the default organization
             const existingMember = await db.query.member.findFirst({
@@ -191,8 +206,24 @@ export const auth = betterAuth({
   trustedOrigins,
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: false,
+    requireEmailVerification: isEmailEnabled,
     autoSignIn: true,
+    sendResetPassword: ({ user, url }) =>
+      sendEmail({
+        to: user.email,
+        subject: "Reset your password",
+        react: PasswordReset({ name: user.name, url }),
+      }),
+  },
+  emailVerification: {
+    sendVerificationEmail: ({ user, url }) =>
+      sendEmail({
+        to: user.email,
+        subject: "Verify your email address",
+        react: EmailVerification({ name: user.name, url }),
+      }),
+    sendOnSignUp: isEmailEnabled,
+    autoSignInAfterVerification: true,
   },
   socialProviders,
   account: {
@@ -207,7 +238,7 @@ export const auth = betterAuth({
     },
     changeEmail: {
       enabled: true,
-      updateEmailWithoutVerification: true,
+      updateEmailWithoutVerification: !isEmailEnabled,
     },
   },
   plugins: [
@@ -220,6 +251,19 @@ export const auth = betterAuth({
             allowUserToCreateOrganization: false,
           }
         : {}),
+      sendInvitationEmail(data) {
+        const inviteLink = `${env.APP_BASE_URL}/accept-invitation?invitationId=${data.id}`;
+        return sendEmail({
+          to: data.email,
+          subject: `You've been invited to join ${data.organization.name}`,
+          react: OrganizationInvitation({
+            inviterName: data.inviter.user.name,
+            inviterEmail: data.inviter.user.email,
+            organizationName: data.organization.name,
+            inviteLink,
+          }),
+        });
+      },
     }),
   ],
 });

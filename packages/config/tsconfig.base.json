@@ -5,6 +5,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ESNext"],
+    "jsx": "react-jsx",
     "verbatimModuleSyntax": true,
     "strict": true,
     "skipLibCheck": true,
@@ -23,6 +24,6 @@
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
     "noUncheckedSideEffectImports": true,
-    "types": ["node", "bun"]
+    "types": ["bun"]
   }
 }
