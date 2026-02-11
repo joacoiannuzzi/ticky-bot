@@ -5,7 +5,6 @@ import { match, P } from "ts-pattern";
 
 /**
  * Security headers applied to API responses.
- * Page responses get these via Nitro routeRules in vite.config.ts.
  */
 const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
