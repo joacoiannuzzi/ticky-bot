@@ -79,7 +79,5 @@ This starts the app on port 3001 with a persistent SQLite volume. Make sure your
 | `bun run build` | Build all apps for production |
 | `bun run start` | Start the production server |
 | `bun run check` | Run all checks (types, lint, code style) |
-| `bun run db:push` | Push schema changes to the database |
 | `bun run db:studio` | Open Drizzle Studio |
-| `bun run db:generate` | Generate database migrations |
 | `bun run db:migrate` | Run database migrations |

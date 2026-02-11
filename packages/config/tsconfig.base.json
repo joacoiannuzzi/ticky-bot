@@ -24,6 +24,6 @@
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
     "noUncheckedSideEffectImports": true,
-    "types": ["bun"]
+    "types": ["bun", "@total-typescript/ts-reset"]
   }
 }

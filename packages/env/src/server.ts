@@ -2,17 +2,26 @@ import fs from "node:fs";
 import path from "node:path";
 import { createEnv } from "@t3-oss/env-core";
 import dotenv from "dotenv";
-import { Result } from "neverthrow";
+import { err, ok, Result } from "neverthrow";
 import { z } from "zod";
+
+const packageJsonSchema = z.object({ workspaces: z.unknown().optional() });
 
 const safeParsePackageJson = (
   filePath: string
 ): Result<{ workspaces?: unknown }, Error> =>
   Result.fromThrowable(
-    (): { workspaces?: unknown } =>
-      JSON.parse(fs.readFileSync(filePath, "utf8")),
-    (error) => (error instanceof Error ? error : new Error("Parse failed"))
-  )();
+    () => fs.readFileSync(filePath, "utf8"),
+    (error) => (error instanceof Error ? error : new Error("Read failed"))
+  )()
+    .map((content) => JSON.parse(content))
+    .andThen((parsed) => {
+      const result = packageJsonSchema.safeParse(parsed);
+      if (!result.success) {
+        return err(new Error("Invalid package.json structure"));
+      }
+      return ok(result.data);
+    });
 
 // Find the monorepo root by looking for package.json with workspaces field
 function findMonorepoRoot(startDir: string): string {

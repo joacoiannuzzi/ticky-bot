@@ -2,19 +2,19 @@
 FROM oven/bun:1.3.3 AS base
 WORKDIR /app
 
+# ---- Package files ----
+# Collect all package.json files preserving directory structure
+FROM base AS packages
+COPY . .
+RUN find apps packages -name 'package.json' -not -path '*/node_modules/*' | xargs -I{} sh -c 'mkdir -p "/tmp/pkg/$(dirname "{}")" && cp "{}" "/tmp/pkg/{}"'
+
 # ---- Dependencies ----
 FROM base AS deps
 
-# Copy workspace package files for dependency resolution
+# Copy root workspace config
 COPY package.json bun.lock turbo.json ./
-COPY apps/web/package.json ./apps/web/
-COPY packages/api/package.json ./packages/api/
-COPY packages/auth/package.json ./packages/auth/
-COPY packages/bot/package.json ./packages/bot/
-COPY packages/config/package.json ./packages/config/
-COPY packages/db/package.json ./packages/db/
-COPY packages/env/package.json ./packages/env/
-COPY packages/shared/package.json ./packages/shared/
+# Copy all workspace package.json files
+COPY --from=packages /tmp/pkg/ ./
 
 # --ignore-scripts: skip lefthook (needs git) and better-sqlite3 (needs python/node-gyp)
 RUN bun install --frozen-lockfile --ignore-scripts
