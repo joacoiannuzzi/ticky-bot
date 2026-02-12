@@ -206,7 +206,7 @@ export const auth = betterAuth({
   trustedOrigins,
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: isEmailEnabled,
+    requireEmailVerification: false,
     autoSignIn: true,
     sendResetPassword: ({ user, url }) =>
       sendEmail({
@@ -238,7 +238,7 @@ export const auth = betterAuth({
     },
     changeEmail: {
       enabled: true,
-      updateEmailWithoutVerification: !isEmailEnabled,
+      updateEmailWithoutVerification: false,
     },
   },
   plugins: [
