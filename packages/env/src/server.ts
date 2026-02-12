@@ -5,6 +5,10 @@ import dotenv from "dotenv";
 import { err, ok, Result } from "neverthrow";
 import { z } from "zod";
 
+// Inside Docker the image only contains the bundled output (no monorepo, no
+// .env file). Environment variables are already injected by Docker at runtime.
+const isDocker = fs.existsSync("/.dockerenv");
+
 const packageJsonSchema = z.object({ workspaces: z.unknown().optional() });
 
 const safeParsePackageJson = (
@@ -43,11 +47,14 @@ function findMonorepoRoot(startDir: string): string {
   return findMonorepoRoot(parentDir);
 }
 
-// Load .env from the monorepo root
-const monorepoRoot = findMonorepoRoot(process.cwd());
-dotenv.config({ path: path.join(monorepoRoot, ".env") });
+// In Docker, use cwd directly; otherwise locate the monorepo root and load .env
+const baseDir = isDocker ? process.cwd() : findMonorepoRoot(process.cwd());
 
-// Resolve relative SQLite paths to the monorepo root
+if (!isDocker) {
+  dotenv.config({ path: path.join(baseDir, ".env") });
+}
+
+// Resolve relative SQLite paths to the base directory
 const databaseUrlSchema = z
   .string()
   .min(1)
@@ -56,12 +63,12 @@ const databaseUrlSchema = z
     if (url.startsWith("file:")) {
       const dbPath = url.slice(5);
       if (!path.isAbsolute(dbPath)) {
-        return `file:${path.join(monorepoRoot, dbPath)}`;
+        return `file:${path.join(baseDir, dbPath)}`;
       }
     }
     // Bare filename without file: prefix — treat as relative SQLite path
     if (!(url.includes("://") || url.startsWith("file:"))) {
-      return `file:${path.join(monorepoRoot, url)}`;
+      return `file:${path.join(baseDir, url)}`;
     }
     return url;
   });
