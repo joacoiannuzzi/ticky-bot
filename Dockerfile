@@ -17,12 +17,12 @@ COPY package.json bun.lock turbo.json ./
 COPY --from=packages /tmp/pkg/ ./
 
 # --ignore-scripts: skip lefthook (needs git) and better-sqlite3 (needs python/node-gyp)
-RUN bun install --frozen-lockfile --ignore-scripts
+RUN bun install --frozen-lockfile --ignore-scripts --linker=hoisted
 
 # ---- Build ----
 FROM base AS build
 
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/ ./
 COPY . .
 
 RUN CI=1 bun run build
@@ -31,14 +31,17 @@ RUN CI=1 bun run build
 FROM oven/bun:1.3.3-slim
 WORKDIR /app
 
-# Copy only the Nitro bundled output (includes server + migrations)
-COPY --from=build /app/apps/web/.output ./.output
-
-RUN mkdir -p /app/data
-
 ENV NODE_ENV=production
 ENV PORT=3001
 
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps ./apps
+COPY --from=deps /app/packages ./packages
+COPY --from=build /app/server.ts ./apps/web/server.ts
+COPY --from=build /app/apps/web/dist ./apps/web/dist
+
+RUN mkdir -p /app/data
+
 EXPOSE 3001
 
-CMD ["bun", "run", ".output/server/index.mjs"]
+CMD ["bun", "--cwd", "apps/web", "server.ts"]
