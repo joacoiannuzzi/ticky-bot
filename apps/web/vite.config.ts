@@ -14,10 +14,11 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart(),
     viteReact(),
-    nitro({
-      preset: "bun",
-      plugins: ["./src/app/server/plugins/bot.ts"],
-    }),
+    isDev
+      ? nitro({
+          preset: "bun",
+        })
+      : undefined,
     isDev
       ? checker({
           typescript: {

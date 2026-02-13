@@ -357,8 +357,8 @@ function OrganizationConfigPage() {
           title="GitHub"
         >
           <GitHubRepositoryAccess
-            envOrgs={settings.data?.envGithubOrgs}
-            envRepos={settings.data?.envGithubRepos}
+            envOrgs={settings.data?.envGithubOrgs ?? []}
+            envRepos={settings.data?.envGithubRepos ?? []}
             githubConnected={githubConnected || apiKeyStatus.github.configured}
             onSettingsUpdated={() => settings.refetch()}
             organizationId={activeOrgId}

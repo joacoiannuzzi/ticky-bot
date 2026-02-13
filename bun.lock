@@ -47,6 +47,7 @@
         "@ticky-bot/api": "workspace:*",
         "@ticky-bot/auth": "workspace:*",
         "@ticky-bot/bot": "workspace:*",
+        "@ticky-bot/config": "workspace:*",
         "@ticky-bot/env": "workspace:*",
         "@ticky-bot/shared": "workspace:*",
         "better-auth": "catalog:",

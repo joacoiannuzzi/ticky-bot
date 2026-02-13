@@ -3,10 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "bun --bun vite build && cp -r ../../packages/db/src/migrations .output/server/migrations",
+    "build": "bun --bun vite build && cp -r dist ../../dist && cp -r ../../packages/db/src/migrations dist/server/migrations && cp -r ../../packages/db/src/migrations ../../dist/server/migrations",
     "serve": "bun --bun vite preview",
     "dev": "bun --bun vite dev",
-    "start": "PORT=${PORT:-3001} bun run .output/server/index.mjs",
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
@@ -34,6 +33,7 @@
     "@ticky-bot/api": "workspace:*",
     "@ticky-bot/auth": "workspace:*",
     "@ticky-bot/bot": "workspace:*",
+    "@ticky-bot/config": "workspace:*",
     "@ticky-bot/env": "workspace:*",
     "@ticky-bot/shared": "workspace:*",
     "better-auth": "catalog:",

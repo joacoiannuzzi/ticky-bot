@@ -33,10 +33,10 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "turbo dev",
+    "dev": "turbo --ui=stream dev",
     "build": "turbo build",
     "serve": "turbo serve",
-    "start": "PORT=${PORT:-3001} bun run apps/web/.output/server/index.mjs",
+    "start": "NODE_ENV=production PORT=${PORT:-3001} bun --cwd apps/web ../../server.ts",
     "check-types": "turbo check-types",
     "lint": "ultracite fix --error-on-warnings",
     "check:immutable": "bun run scripts/check-immutable.ts",
