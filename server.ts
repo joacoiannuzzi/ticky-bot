@@ -19,8 +19,8 @@
  * ASSET_PRELOAD_MAX_SIZE (number)
  *   - Maximum file size in bytes to preload into memory
  *   - Files larger than this will be served on-demand from disk
- *   - Default: 5242880 (5MB)
- *   - Example: ASSET_PRELOAD_MAX_SIZE=5242880 (5MB)
+ *   - Default: 3145728 (3MB)
+ *   - Example: ASSET_PRELOAD_MAX_SIZE=3145728 (3MB)
  *
  * ASSET_PRELOAD_INCLUDE_PATTERNS (string)
  *   - Comma-separated list of glob patterns for files to include
@@ -32,6 +32,7 @@
  *   - Comma-separated list of glob patterns for files to exclude
  *   - Applied after include patterns
  *   - Patterns are matched against filenames only, not full paths
+ *   - Default: *.map
  *   - Example: ASSET_PRELOAD_EXCLUDE_PATTERNS="*.map,*.txt"
  *
  * ASSET_PRELOAD_VERBOSE_LOGGING (boolean)
@@ -70,7 +71,7 @@ import { pathToFileURL } from "node:url";
 import { Result, ResultAsync } from "neverthrow";
 
 // Configuration
-const SERVER_PORT = Number(process.env.PORT ?? 3000);
+const SERVER_PORT = Number(process.env.PORT ?? 3001);
 const CLIENT_DIRECTORY = path.resolve(process.cwd(), "dist/client");
 const SERVER_ENTRY_POINT = path.resolve(process.cwd(), "dist/server/server.js");
 const PATH_SEPARATOR_REGEX = /[/\\]/;
@@ -95,9 +96,16 @@ const log = {
   },
 };
 
+// Preloading defaults tuned for production
+const DEFAULT_PRELOAD_MAX_BYTES = 3 * 1024 * 1024; // 3MB
+const DEFAULT_EXCLUDE_PATTERNS = "*.map";
+const DEFAULT_GZIP_MIN_BYTES = 1024; // 1KB
+const DEFAULT_GZIP_MIME_TYPES =
+  "text/,application/javascript,application/json,application/xml,image/svg+xml";
+
 // Preloading configuration from environment variables
 const MAX_PRELOAD_BYTES = Number(
-  process.env.ASSET_PRELOAD_MAX_SIZE ?? 5 * 1024 * 1024 // 5MB default
+  process.env.ASSET_PRELOAD_MAX_SIZE ?? DEFAULT_PRELOAD_MAX_BYTES
 );
 
 // Parse comma-separated include patterns (no defaults)
@@ -108,7 +116,9 @@ const INCLUDE_PATTERNS = (process.env.ASSET_PRELOAD_INCLUDE_PATTERNS ?? "")
   .map((pattern: string) => convertGlobToRegExp(pattern));
 
 // Parse comma-separated exclude patterns (no defaults)
-const EXCLUDE_PATTERNS = (process.env.ASSET_PRELOAD_EXCLUDE_PATTERNS ?? "")
+const EXCLUDE_PATTERNS = (
+  process.env.ASSET_PRELOAD_EXCLUDE_PATTERNS ?? DEFAULT_EXCLUDE_PATTERNS
+)
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean)
@@ -124,10 +134,11 @@ const ENABLE_ETAG =
 // Optional Gzip feature
 const ENABLE_GZIP =
   (process.env.ASSET_PRELOAD_ENABLE_GZIP ?? "true") === "true";
-const GZIP_MIN_BYTES = Number(process.env.ASSET_PRELOAD_GZIP_MIN_SIZE ?? 1024); // 1KB
+const GZIP_MIN_BYTES = Number(
+  process.env.ASSET_PRELOAD_GZIP_MIN_SIZE ?? DEFAULT_GZIP_MIN_BYTES
+);
 const GZIP_TYPES = (
-  process.env.ASSET_PRELOAD_GZIP_MIME_TYPES ??
-  "text/,application/javascript,application/json,application/xml,image/svg+xml"
+  process.env.ASSET_PRELOAD_GZIP_MIME_TYPES ?? DEFAULT_GZIP_MIME_TYPES
 )
   .split(",")
   .map((v) => v.trim())
