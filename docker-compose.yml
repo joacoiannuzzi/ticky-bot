@@ -1,18 +1,21 @@
 services:
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    ports:
-      - "${PORT:-3001}:3001"
-    volumes:
-      - data:/app/data
-    env_file:
-      - .env
-    environment:
-      - NODE_ENV=production
-      - DATABASE_URL=file:/app/data/ticky-bot.db
+  db:
+    image: pgvector/pgvector:pg17
     restart: unless-stopped
+    environment:
+      POSTGRES_USER: ticky
+      POSTGRES_PASSWORD: ticky
+      POSTGRES_DB: ticky_bot
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticky -d ticky_bot"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
 volumes:
-  data:
+  pgdata:

@@ -1,27 +1,28 @@
-import { relations, sql } from "drizzle-orm";
+import { relations } from "drizzle-orm";
 import {
   index,
   integer,
+  pgTable,
   primaryKey,
-  sqliteTable,
   text,
+  timestamp,
   uniqueIndex,
-} from "drizzle-orm/sqlite-core";
+} from "drizzle-orm/pg-core";
 import { organization } from "./auth";
 
-export const orgSetting = sqliteTable("org_setting", {
+export const orgSetting = pgTable("org_setting", {
   organizationId: text("organization_id")
     .primaryKey()
     .references(() => organization.id, { onDelete: "cascade" }),
   allowedOrgs: text("allowed_orgs"),
   allowedRepos: text("allowed_repos"),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+  updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true })
+    .defaultNow()
     .$onUpdate(() => new Date())
     .notNull(),
 });
 
-export const agentCancellation = sqliteTable(
+export const agentCancellation = pgTable(
   "agent_cancellation",
   {
     organizationId: text("organization_id")
@@ -29,8 +30,11 @@ export const agentCancellation = sqliteTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     threadTs: text("thread_ts").notNull(),
     channelId: text("channel_id").notNull(),
-    cancelledAt: integer("cancelled_at", { mode: "timestamp_ms" })
-      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    cancelledAt: timestamp("cancelled_at", {
+      mode: "date",
+      withTimezone: true,
+    })
+      .defaultNow()
       .notNull(),
   },
   (table) => [
@@ -58,7 +62,7 @@ export const agentCancellationRelations = relations(
   })
 );
 
-export const organizationApiKey = sqliteTable(
+export const organizationApiKey = pgTable(
   "organization_api_key",
   {
     id: text("id").primaryKey(),
@@ -74,11 +78,11 @@ export const organizationApiKey = sqliteTable(
     // GitHub: { login, userId }
     // Slack: { teamId, teamName, botUserId }
     metadata: text("metadata"),
-    createdAt: integer("created_at", { mode: "timestamp_ms" })
-      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
+      .defaultNow()
       .notNull(),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true })
+      .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
   },
@@ -103,7 +107,7 @@ export const organizationApiKeyRelations = relations(
 
 // AI agent session tracking
 // Records every AI agent invocation with usage metrics
-export const agentSession = sqliteTable(
+export const agentSession = pgTable(
   "agent_session",
   {
     id: text("id").primaryKey(),
@@ -137,10 +141,16 @@ export const agentSession = sqliteTable(
     errorMessage: text("error_message"),
 
     // Timestamps
-    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
-    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
-    createdAt: integer("created_at", { mode: "timestamp_ms" })
-      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    startedAt: timestamp("started_at", {
+      mode: "date",
+      withTimezone: true,
+    }).notNull(),
+    completedAt: timestamp("completed_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
+      .defaultNow()
       .notNull(),
   },
   (table) => [
@@ -161,11 +171,11 @@ export const agentSessionRelations = relations(agentSession, ({ one }) => ({
 
 // Global app settings (admin-only)
 // Stores encrypted values for sensitive configuration
-export const appSettings = sqliteTable("app_settings", {
+export const appSettings = pgTable("app_settings", {
   key: text("key").primaryKey(),
   value: text("value"), // Encrypted for secrets
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+  updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true })
+    .defaultNow()
     .$onUpdate(() => new Date())
     .notNull(),
 });

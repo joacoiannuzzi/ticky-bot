@@ -54,24 +54,8 @@ if (!isDocker) {
   dotenv.config({ path: path.join(baseDir, ".env") });
 }
 
-// Resolve relative SQLite paths to the base directory
-const databaseUrlSchema = z
-  .string()
-  .min(1)
-  .default("local.db")
-  .transform((url) => {
-    if (url.startsWith("file:")) {
-      const dbPath = url.slice(5);
-      if (!path.isAbsolute(dbPath)) {
-        return `file:${path.join(baseDir, dbPath)}`;
-      }
-    }
-    // Bare filename without file: prefix — treat as relative SQLite path
-    if (!(url.includes("://") || url.startsWith("file:"))) {
-      return `file:${path.join(baseDir, url)}`;
-    }
-    return url;
-  });
+// PostgreSQL connection string
+const databaseUrlSchema = z.string().min(1);
 
 const env = createEnv({
   server: {
