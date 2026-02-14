@@ -44,13 +44,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { getUserSession } from "@/functions/get-user-session";
 import { client, orpc, queryClient } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_authenticated/_sidebar/admin/settings")(
   {
-    beforeLoad: async () => {
-      const session = await getUserSession();
+    beforeLoad: ({ context }) => {
+      const session = context.session;
       if (session?.user?.role !== "admin") {
         throw redirect({ to: "/" });
       }

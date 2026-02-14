@@ -5,9 +5,11 @@ import {
   Outlet,
   Scripts,
 } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
 import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/sonner";
 import { getAppConfig } from "@/functions/get-app-config";
+import { getUserSession } from "@/functions/get-user-session";
 import type { orpc } from "@/utils/orpc";
 import appCss from "../index.css?url";
 
@@ -16,10 +18,15 @@ export interface RouterAppContext {
   queryClient: QueryClient;
 }
 
+const getInitalData = createServerFn({ method: "GET" }).handler(async () => {
+  const appConfig = await getAppConfig();
+  const session = await getUserSession();
+  return { appConfig, session };
+});
+
 export const Route = createRootRouteWithContext<RouterAppContext>()({
   beforeLoad: async () => {
-    const appConfig = await getAppConfig();
-    return { appConfig };
+    return await getInitalData();
   },
   head: () => ({
     meta: [

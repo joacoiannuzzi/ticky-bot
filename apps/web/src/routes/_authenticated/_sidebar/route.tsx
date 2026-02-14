@@ -14,14 +14,14 @@ export const Route = createFileRoute("/_authenticated/_sidebar")({
 });
 
 function SidebarLayout() {
-  const { sidebarState, appMode } = Route.useRouteContext();
+  const { sidebarState, appConfig } = Route.useRouteContext();
 
   return (
     <SidebarProvider
       className="h-full overflow-y-hidden"
       defaultOpen={sidebarState}
     >
-      <AppSidebar appMode={appMode} collapsible="icon" />
+      <AppSidebar appMode={appConfig.appMode} collapsible="icon" />
       <SidebarInset className="overflow-y-hidden">
         <header className="h-12 w-full px-2">
           <div className="flex h-full items-center gap-2">

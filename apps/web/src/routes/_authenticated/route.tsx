@@ -11,8 +11,6 @@ import { getCookie } from "@tanstack/react-start/server";
 import Cookies from "js-cookie";
 import Loader from "@/components/loader";
 import { SIDEBAR_COOKIE_NAME } from "@/components/ui/sidebar";
-import { getAppConfig } from "@/functions/get-app-config";
-import { getUserSession } from "@/functions/get-user-session";
 
 const getSidebarState = createIsomorphicFn()
   .server(() => {
@@ -26,11 +24,8 @@ const getSidebarState = createIsomorphicFn()
   });
 
 export const Route = createFileRoute("/_authenticated")({
-  beforeLoad: async ({ location }) => {
-    const [session, appConfig] = await Promise.all([
-      getUserSession(),
-      getAppConfig(),
-    ]);
+  beforeLoad: ({ location, context }) => {
+    const session = context.session;
     if (!session) {
       throw redirect({
         to: "/auth/$authView",
@@ -43,8 +38,8 @@ export const Route = createFileRoute("/_authenticated")({
       });
     }
     const sidebarState = getSidebarState();
-    const appMode = appConfig.appMode;
-    return { sidebarState, appMode };
+
+    return { sidebarState };
   },
   pendingComponent: () => <Loader />,
   component: AuthenticatedLayout,
