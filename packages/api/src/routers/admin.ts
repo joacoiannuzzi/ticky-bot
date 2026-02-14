@@ -8,8 +8,6 @@ import z from "zod";
 import type { BotManagerRef } from "../context";
 import { adminProcedure } from "../index";
 
-const isStandaloneMode = env.APP_MODE === "standalone";
-
 // Keys for app settings
 const APP_SETTING_KEYS = {
   SLACK_APP_TOKEN: "slack_app_token",
@@ -109,12 +107,8 @@ export const adminRouter = {
     return {
       appTokenConfigured: Boolean(appToken),
       signingSecretConfigured: Boolean(signingSecret),
-      ...(isStandaloneMode
-        ? {
-            envAppTokenConfigured: Boolean(env.SLACK_APP_TOKEN),
-            envSigningSecretConfigured: Boolean(env.SLACK_SIGNING_SECRET),
-          }
-        : {}),
+      envAppTokenConfigured: Boolean(env.SLACK_APP_TOKEN),
+      envSigningSecretConfigured: Boolean(env.SLACK_SIGNING_SECRET),
     };
   }),
 
@@ -176,13 +170,9 @@ export const adminRouter = {
       provider: aiProviderSchema.catch("openrouter").parse(provider),
       apiKeyConfigured: Boolean(apiKey),
       model: model ?? null,
-      ...(isStandaloneMode
-        ? {
-            envProvider: env.AI_PROVIDER,
-            envApiKeyConfigured: Boolean(envApiKey),
-            envModel: env.AI_MODEL ?? null,
-          }
-        : {}),
+      envProvider: env.AI_PROVIDER,
+      envApiKeyConfigured: Boolean(envApiKey),
+      envModel: env.AI_MODEL ?? null,
     };
   }),
 

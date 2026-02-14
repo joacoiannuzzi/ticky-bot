@@ -16,8 +16,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthAuthViewRouteImport } from './routes/auth/$authView'
 import { Route as AuthenticatedSidebarRouteRouteImport } from './routes/_authenticated/_sidebar/route'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
-import { Route as ApiBotInstallerInstallRouteImport } from './routes/api/bot-installer/install'
-import { Route as ApiBotInstallerDisconnectRouteImport } from './routes/api/bot-installer/disconnect'
 import { Route as ApiBotInstallerCallbackRouteImport } from './routes/api/bot-installer/callback'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as AuthenticatedSidebarTodosRouteImport } from './routes/_authenticated/_sidebar/todos'
@@ -63,17 +61,6 @@ const ApiRpcSplatRoute = ApiRpcSplatRouteImport.update({
   path: '/api/rpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiBotInstallerInstallRoute = ApiBotInstallerInstallRouteImport.update({
-  id: '/api/bot-installer/install',
-  path: '/api/bot-installer/install',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiBotInstallerDisconnectRoute =
-  ApiBotInstallerDisconnectRouteImport.update({
-    id: '/api/bot-installer/disconnect',
-    path: '/api/bot-installer/disconnect',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiBotInstallerCallbackRoute = ApiBotInstallerCallbackRouteImport.update({
   id: '/api/bot-installer/callback',
   path: '/api/bot-installer/callback',
@@ -143,8 +130,6 @@ export interface FileRoutesByFullPath {
   '/todos': typeof AuthenticatedSidebarTodosRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/bot-installer/callback': typeof ApiBotInstallerCallbackRoute
-  '/api/bot-installer/disconnect': typeof ApiBotInstallerDisconnectRoute
-  '/api/bot-installer/install': typeof ApiBotInstallerInstallRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/account/$accountView': typeof AuthenticatedSidebarAccountAccountViewRoute
   '/admin/settings': typeof AuthenticatedSidebarAdminSettingsRoute
@@ -162,8 +147,6 @@ export interface FileRoutesByTo {
   '/todos': typeof AuthenticatedSidebarTodosRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/bot-installer/callback': typeof ApiBotInstallerCallbackRoute
-  '/api/bot-installer/disconnect': typeof ApiBotInstallerDisconnectRoute
-  '/api/bot-installer/install': typeof ApiBotInstallerInstallRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/account/$accountView': typeof AuthenticatedSidebarAccountAccountViewRoute
   '/admin/settings': typeof AuthenticatedSidebarAdminSettingsRoute
@@ -184,8 +167,6 @@ export interface FileRoutesById {
   '/_authenticated/_sidebar/todos': typeof AuthenticatedSidebarTodosRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/bot-installer/callback': typeof ApiBotInstallerCallbackRoute
-  '/api/bot-installer/disconnect': typeof ApiBotInstallerDisconnectRoute
-  '/api/bot-installer/install': typeof ApiBotInstallerInstallRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/_authenticated/_sidebar/account/$accountView': typeof AuthenticatedSidebarAccountAccountViewRoute
   '/_authenticated/_sidebar/admin/settings': typeof AuthenticatedSidebarAdminSettingsRoute
@@ -205,8 +186,6 @@ export interface FileRouteTypes {
     | '/todos'
     | '/api/auth/$'
     | '/api/bot-installer/callback'
-    | '/api/bot-installer/disconnect'
-    | '/api/bot-installer/install'
     | '/api/rpc/$'
     | '/account/$accountView'
     | '/admin/settings'
@@ -224,8 +203,6 @@ export interface FileRouteTypes {
     | '/todos'
     | '/api/auth/$'
     | '/api/bot-installer/callback'
-    | '/api/bot-installer/disconnect'
-    | '/api/bot-installer/install'
     | '/api/rpc/$'
     | '/account/$accountView'
     | '/admin/settings'
@@ -245,8 +222,6 @@ export interface FileRouteTypes {
     | '/_authenticated/_sidebar/todos'
     | '/api/auth/$'
     | '/api/bot-installer/callback'
-    | '/api/bot-installer/disconnect'
-    | '/api/bot-installer/install'
     | '/api/rpc/$'
     | '/_authenticated/_sidebar/account/$accountView'
     | '/_authenticated/_sidebar/admin/settings'
@@ -262,8 +237,6 @@ export interface RootRouteChildren {
   AcceptInvitationRoute: typeof AcceptInvitationRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiBotInstallerCallbackRoute: typeof ApiBotInstallerCallbackRoute
-  ApiBotInstallerDisconnectRoute: typeof ApiBotInstallerDisconnectRoute
-  ApiBotInstallerInstallRoute: typeof ApiBotInstallerInstallRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
 }
 
@@ -316,20 +289,6 @@ declare module '@tanstack/react-router' {
       path: '/api/rpc/$'
       fullPath: '/api/rpc/$'
       preLoaderRoute: typeof ApiRpcSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/bot-installer/install': {
-      id: '/api/bot-installer/install'
-      path: '/api/bot-installer/install'
-      fullPath: '/api/bot-installer/install'
-      preLoaderRoute: typeof ApiBotInstallerInstallRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/bot-installer/disconnect': {
-      id: '/api/bot-installer/disconnect'
-      path: '/api/bot-installer/disconnect'
-      fullPath: '/api/bot-installer/disconnect'
-      preLoaderRoute: typeof ApiBotInstallerDisconnectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/bot-installer/callback': {
@@ -468,8 +427,6 @@ const rootRouteChildren: RootRouteChildren = {
   AcceptInvitationRoute: AcceptInvitationRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiBotInstallerCallbackRoute: ApiBotInstallerCallbackRoute,
-  ApiBotInstallerDisconnectRoute: ApiBotInstallerDisconnectRoute,
-  ApiBotInstallerInstallRoute: ApiBotInstallerInstallRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
 }
 export const routeTree = rootRouteImport
