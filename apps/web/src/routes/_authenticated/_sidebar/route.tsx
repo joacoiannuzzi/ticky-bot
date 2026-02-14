@@ -18,7 +18,7 @@ function SidebarLayout() {
 
   return (
     <SidebarProvider
-      className="h-full overflow-y-hidden"
+      className="h-svh overflow-y-hidden"
       defaultOpen={sidebarDefaultOpen}
     >
       <AppSidebar appMode={appConfig.appMode} collapsible="icon" />

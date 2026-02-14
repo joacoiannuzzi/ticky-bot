@@ -1,0 +1,1 @@
+ALTER TABLE "agent_session" ADD COLUMN "slack_user_email" text;

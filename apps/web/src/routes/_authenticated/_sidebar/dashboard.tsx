@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { orpc } from "@/utils/orpc";
 
-export const Route = createFileRoute("/_authenticated/_sidebar/")({
+export const Route = createFileRoute("/_authenticated/_sidebar/dashboard")({
   component: HomeComponent,
 });
 

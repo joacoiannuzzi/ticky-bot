@@ -5,7 +5,7 @@
 
 import { generateTicketWithAgent } from "@bot/ai/ticket-creator-agent";
 import { postError, postMessage } from "@bot/slack/messages";
-import { getThreadContext } from "@bot/slack/threads";
+import { getThreadContext, getUserEmail } from "@bot/slack/threads";
 import {
   type AppError,
   createSlackError,
@@ -183,20 +183,29 @@ const createSessionRecord = (
   sessionId: string,
   organizationId: string,
   aiInfo: AIModelInfo
-): ResultAsync<void, AppError> =>
-  ResultAsync.fromPromise(
-    params.bot.db.createAgentSession({
-      id: sessionId,
-      organizationId,
-      model: aiInfo.modelId,
-      provider: aiInfo.provider,
-      slackChannelId: params.event.channel,
-      slackThreadTs: params.event.ts,
-      slackUserId: params.event.user,
-      startedAt: new Date(),
-    }),
-    (error) => createSlackError("Failed to create agent session", error)
+): ResultAsync<void, AppError> => {
+  const userId = params.event.user;
+  const emailResult = userId
+    ? getUserEmail(params.client, userId)
+    : okAsync<string | undefined, never>(undefined);
+
+  return emailResult.andThen((slackUserEmail) =>
+    ResultAsync.fromPromise(
+      params.bot.db.createAgentSession({
+        id: sessionId,
+        organizationId,
+        model: aiInfo.modelId,
+        provider: aiInfo.provider,
+        slackChannelId: params.event.channel,
+        slackThreadTs: params.event.ts,
+        slackUserId: userId,
+        slackUserEmail,
+        startedAt: new Date(),
+      }),
+      (error) => createSlackError("Failed to create agent session", error)
+    )
   );
+};
 
 const runTicketWorkflow = (
   params: TicketRequestParams

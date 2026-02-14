@@ -112,6 +112,7 @@ export interface AgentSessionCreate {
   readonly slackChannelId?: string | undefined;
   readonly slackThreadTs?: string | undefined;
   readonly slackUserId?: string | undefined;
+  readonly slackUserEmail?: string | undefined;
   readonly startedAt: Date;
 }
 

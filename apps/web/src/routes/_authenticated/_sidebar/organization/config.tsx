@@ -382,6 +382,9 @@ export const Route = createFileRoute(
 function OrganizationConfigPage() {
   const activeOrgId = authClient.useActiveOrganization().data?.id;
   const session = authClient.useSession();
+  const activeMember = authClient.useActiveMember();
+  const memberRole = activeMember.data?.role;
+  const isOrgAdmin = memberRole === "owner" || memberRole === "admin";
 
   const settings = useQuery({
     ...orpc.organization.getSettings.queryOptions({
@@ -514,6 +517,21 @@ function OrganizationConfigPage() {
       window.location.href = result.redirectUrl;
     }
   };
+
+  if (!isOrgAdmin) {
+    return (
+      <main className="container mx-auto h-full overflow-y-auto p-4 md:p-6">
+        <div className="flex flex-col items-center justify-center py-12">
+          <Settings className="mb-4 h-12 w-12 text-muted-foreground" />
+          <h2 className="mb-2 font-semibold text-lg">Access Denied</h2>
+          <p className="text-center text-muted-foreground">
+            Only organization owners and admins can access configuration
+            settings.
+          </p>
+        </div>
+      </main>
+    );
+  }
 
   if (!activeOrgId) {
     return (

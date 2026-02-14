@@ -137,6 +137,7 @@ export const agentSession = pgTable(
     slackChannelId: text("slack_channel_id"),
     slackThreadTs: text("slack_thread_ts"),
     slackUserId: text("slack_user_id"),
+    slackUserEmail: text("slack_user_email"),
     ticketKeys: text("ticket_key"), // JSON array of ticket keys e.g. '["BACK-28","FRONT-10"]'
     toolUsage: text("tool_usage"), // JSON of ToolUsageStats
 

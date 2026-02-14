@@ -15,6 +15,13 @@
       "when": 1771058914278,
       "tag": "0001_ambitious_bloodstorm",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1771090871384,
+      "tag": "0002_sour_black_queen",
+      "breakpoints": true
     }
   ]
 }

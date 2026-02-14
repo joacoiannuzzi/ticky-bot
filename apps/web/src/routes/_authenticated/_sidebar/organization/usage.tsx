@@ -305,6 +305,7 @@ function UsagePage() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Status</TableHead>
+                        <TableHead>User</TableHead>
                         <TableHead>Model</TableHead>
                         <TableHead>Provider</TableHead>
                         <TableHead className="text-right">Tokens</TableHead>
@@ -328,6 +329,9 @@ function UsagePage() {
                             >
                               {session.status}
                             </Badge>
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {session.slackUserEmail ?? "-"}
                           </TableCell>
                           <TableCell className="font-mono text-xs">
                             {session.model ?? "-"}

@@ -12,9 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AcceptInvitationRouteImport } from './routes/accept-invitation'
 import { Route as AuthRouteRouteImport } from './routes/auth/route'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthAuthViewRouteImport } from './routes/auth/$authView'
 import { Route as AuthenticatedSidebarRouteRouteImport } from './routes/_authenticated/_sidebar/route'
-import { Route as AuthenticatedSidebarIndexRouteImport } from './routes/_authenticated/_sidebar/index'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
 import { Route as ApiBotInstallerInstallRouteImport } from './routes/api/bot-installer/install'
 import { Route as ApiBotInstallerDisconnectRouteImport } from './routes/api/bot-installer/disconnect'
@@ -22,6 +22,7 @@ import { Route as ApiBotInstallerCallbackRouteImport } from './routes/api/bot-in
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as AuthenticatedSidebarTodosRouteImport } from './routes/_authenticated/_sidebar/todos'
 import { Route as AuthenticatedSidebarSuccessRouteImport } from './routes/_authenticated/_sidebar/success'
+import { Route as AuthenticatedSidebarDashboardRouteImport } from './routes/_authenticated/_sidebar/dashboard'
 import { Route as AuthenticatedSidebarOrganizationUsageRouteImport } from './routes/_authenticated/_sidebar/organization/usage'
 import { Route as AuthenticatedSidebarOrganizationConfigRouteImport } from './routes/_authenticated/_sidebar/organization/config'
 import { Route as AuthenticatedSidebarOrganizationOrganizationViewRouteImport } from './routes/_authenticated/_sidebar/organization/$organizationView'
@@ -42,6 +43,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthAuthViewRoute = AuthAuthViewRouteImport.update({
   id: '/$authView',
   path: '/$authView',
@@ -51,12 +57,6 @@ const AuthenticatedSidebarRouteRoute =
   AuthenticatedSidebarRouteRouteImport.update({
     id: '/_sidebar',
     getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedSidebarIndexRoute =
-  AuthenticatedSidebarIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AuthenticatedSidebarRouteRoute,
   } as any)
 const ApiRpcSplatRoute = ApiRpcSplatRouteImport.update({
   id: '/api/rpc/$',
@@ -96,6 +96,12 @@ const AuthenticatedSidebarSuccessRoute =
     path: '/success',
     getParentRoute: () => AuthenticatedSidebarRouteRoute,
   } as any)
+const AuthenticatedSidebarDashboardRoute =
+  AuthenticatedSidebarDashboardRouteImport.update({
+    id: '/dashboard',
+    path: '/dashboard',
+    getParentRoute: () => AuthenticatedSidebarRouteRoute,
+  } as any)
 const AuthenticatedSidebarOrganizationUsageRoute =
   AuthenticatedSidebarOrganizationUsageRouteImport.update({
     id: '/organization/usage',
@@ -128,10 +134,11 @@ const AuthenticatedSidebarAccountAccountViewRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof AuthenticatedSidebarIndexRoute
+  '/': typeof IndexRoute
   '/auth': typeof AuthRouteRouteWithChildren
   '/accept-invitation': typeof AcceptInvitationRoute
   '/auth/$authView': typeof AuthAuthViewRoute
+  '/dashboard': typeof AuthenticatedSidebarDashboardRoute
   '/success': typeof AuthenticatedSidebarSuccessRoute
   '/todos': typeof AuthenticatedSidebarTodosRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -146,10 +153,11 @@ export interface FileRoutesByFullPath {
   '/organization/usage': typeof AuthenticatedSidebarOrganizationUsageRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof AuthenticatedSidebarIndexRoute
+  '/': typeof IndexRoute
   '/auth': typeof AuthRouteRouteWithChildren
   '/accept-invitation': typeof AcceptInvitationRoute
   '/auth/$authView': typeof AuthAuthViewRoute
+  '/dashboard': typeof AuthenticatedSidebarDashboardRoute
   '/success': typeof AuthenticatedSidebarSuccessRoute
   '/todos': typeof AuthenticatedSidebarTodosRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -165,11 +173,13 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRouteRouteWithChildren
   '/accept-invitation': typeof AcceptInvitationRoute
   '/_authenticated/_sidebar': typeof AuthenticatedSidebarRouteRouteWithChildren
   '/auth/$authView': typeof AuthAuthViewRoute
+  '/_authenticated/_sidebar/dashboard': typeof AuthenticatedSidebarDashboardRoute
   '/_authenticated/_sidebar/success': typeof AuthenticatedSidebarSuccessRoute
   '/_authenticated/_sidebar/todos': typeof AuthenticatedSidebarTodosRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -177,7 +187,6 @@ export interface FileRoutesById {
   '/api/bot-installer/disconnect': typeof ApiBotInstallerDisconnectRoute
   '/api/bot-installer/install': typeof ApiBotInstallerInstallRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
-  '/_authenticated/_sidebar/': typeof AuthenticatedSidebarIndexRoute
   '/_authenticated/_sidebar/account/$accountView': typeof AuthenticatedSidebarAccountAccountViewRoute
   '/_authenticated/_sidebar/admin/settings': typeof AuthenticatedSidebarAdminSettingsRoute
   '/_authenticated/_sidebar/organization/$organizationView': typeof AuthenticatedSidebarOrganizationOrganizationViewRoute
@@ -191,6 +200,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/accept-invitation'
     | '/auth/$authView'
+    | '/dashboard'
     | '/success'
     | '/todos'
     | '/api/auth/$'
@@ -209,6 +219,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/accept-invitation'
     | '/auth/$authView'
+    | '/dashboard'
     | '/success'
     | '/todos'
     | '/api/auth/$'
@@ -223,11 +234,13 @@ export interface FileRouteTypes {
     | '/organization/usage'
   id:
     | '__root__'
+    | '/'
     | '/_authenticated'
     | '/auth'
     | '/accept-invitation'
     | '/_authenticated/_sidebar'
     | '/auth/$authView'
+    | '/_authenticated/_sidebar/dashboard'
     | '/_authenticated/_sidebar/success'
     | '/_authenticated/_sidebar/todos'
     | '/api/auth/$'
@@ -235,7 +248,6 @@ export interface FileRouteTypes {
     | '/api/bot-installer/disconnect'
     | '/api/bot-installer/install'
     | '/api/rpc/$'
-    | '/_authenticated/_sidebar/'
     | '/_authenticated/_sidebar/account/$accountView'
     | '/_authenticated/_sidebar/admin/settings'
     | '/_authenticated/_sidebar/organization/$organizationView'
@@ -244,6 +256,7 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRouteRoute: typeof AuthRouteRouteWithChildren
   AcceptInvitationRoute: typeof AcceptInvitationRoute
@@ -277,6 +290,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth/$authView': {
       id: '/auth/$authView'
       path: '/$authView'
@@ -290,13 +310,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedSidebarRouteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/_sidebar/': {
-      id: '/_authenticated/_sidebar/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof AuthenticatedSidebarIndexRouteImport
-      parentRoute: typeof AuthenticatedSidebarRouteRoute
     }
     '/api/rpc/$': {
       id: '/api/rpc/$'
@@ -347,6 +360,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSidebarSuccessRouteImport
       parentRoute: typeof AuthenticatedSidebarRouteRoute
     }
+    '/_authenticated/_sidebar/dashboard': {
+      id: '/_authenticated/_sidebar/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AuthenticatedSidebarDashboardRouteImport
+      parentRoute: typeof AuthenticatedSidebarRouteRoute
+    }
     '/_authenticated/_sidebar/organization/usage': {
       id: '/_authenticated/_sidebar/organization/usage'
       path: '/organization/usage'
@@ -386,9 +406,9 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedSidebarRouteRouteChildren {
+  AuthenticatedSidebarDashboardRoute: typeof AuthenticatedSidebarDashboardRoute
   AuthenticatedSidebarSuccessRoute: typeof AuthenticatedSidebarSuccessRoute
   AuthenticatedSidebarTodosRoute: typeof AuthenticatedSidebarTodosRoute
-  AuthenticatedSidebarIndexRoute: typeof AuthenticatedSidebarIndexRoute
   AuthenticatedSidebarAccountAccountViewRoute: typeof AuthenticatedSidebarAccountAccountViewRoute
   AuthenticatedSidebarAdminSettingsRoute: typeof AuthenticatedSidebarAdminSettingsRoute
   AuthenticatedSidebarOrganizationOrganizationViewRoute: typeof AuthenticatedSidebarOrganizationOrganizationViewRoute
@@ -398,9 +418,9 @@ interface AuthenticatedSidebarRouteRouteChildren {
 
 const AuthenticatedSidebarRouteRouteChildren: AuthenticatedSidebarRouteRouteChildren =
   {
+    AuthenticatedSidebarDashboardRoute: AuthenticatedSidebarDashboardRoute,
     AuthenticatedSidebarSuccessRoute: AuthenticatedSidebarSuccessRoute,
     AuthenticatedSidebarTodosRoute: AuthenticatedSidebarTodosRoute,
-    AuthenticatedSidebarIndexRoute: AuthenticatedSidebarIndexRoute,
     AuthenticatedSidebarAccountAccountViewRoute:
       AuthenticatedSidebarAccountAccountViewRoute,
     AuthenticatedSidebarAdminSettingsRoute:
@@ -442,6 +462,7 @@ const AuthRouteRouteWithChildren = AuthRouteRoute._addFileChildren(
 )
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRouteRoute: AuthRouteRouteWithChildren,
   AcceptInvitationRoute: AcceptInvitationRoute,

@@ -27,18 +27,21 @@ interface NavItem {
 const items: NavItem[] = [
   {
     titleKey: "Home",
-    url: "/",
+    url: "/dashboard",
     icon: Home,
-  },
-  {
-    titleKey: "Configuration",
-    url: "/organization/config",
-    icon: Settings,
   },
   {
     titleKey: "Usage",
     url: "/organization/usage",
     icon: BarChart3,
+  },
+];
+
+const orgAdminItems: NavItem[] = [
+  {
+    titleKey: "Configuration",
+    url: "/organization/config",
+    icon: Settings,
   },
 ];
 
@@ -86,7 +89,10 @@ function NavItems({ navItems }: { readonly navItems: NavItem[] }) {
 
 export function NavMain() {
   const session = authClient.useSession();
-  const isAdmin = session.data?.user?.role === "admin";
+  const activeMember = authClient.useActiveMember();
+  const isAppAdmin = session.data?.user?.role === "admin";
+  const memberRole = activeMember.data?.role;
+  const isOrgAdmin = memberRole === "owner" || memberRole === "admin";
 
   return (
     <>
@@ -94,7 +100,13 @@ export function NavMain() {
         <SidebarGroupLabel>Navigation</SidebarGroupLabel>
         <NavItems navItems={items} />
       </SidebarGroup>
-      {isAdmin && (
+      {isOrgAdmin && (
+        <SidebarGroup>
+          <SidebarGroupLabel>Organization</SidebarGroupLabel>
+          <NavItems navItems={orgAdminItems} />
+        </SidebarGroup>
+      )}
+      {isAppAdmin && (
         <SidebarGroup className="mt-8">
           <SidebarGroupLabel>Admin</SidebarGroupLabel>
           <NavItems navItems={adminItems} />

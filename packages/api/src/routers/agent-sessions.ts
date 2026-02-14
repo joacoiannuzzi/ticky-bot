@@ -107,6 +107,7 @@ export const agentSessionsRouter = {
           slackChannelId: session.slackChannelId,
           slackThreadTs: session.slackThreadTs,
           slackUserId: session.slackUserId,
+          slackUserEmail: session.slackUserEmail,
           ticketKeys: parseTicketKeys(session.ticketKeys),
           toolUsage: session.toolUsage,
           errorMessage: session.errorMessage,

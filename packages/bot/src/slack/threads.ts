@@ -33,6 +33,25 @@ function getUserName(
     });
 }
 
+/**
+ * Get user email from Slack
+ */
+export function getUserEmail(
+  client: WebClient,
+  userId: string
+): ResultAsync<string | undefined, never> {
+  return ResultAsync.fromPromise(client.users.info({ user: userId }), (error) =>
+    createSlackError(`Failed to fetch user email for ${userId}`, error)
+  )
+    .map((result) => result.user?.profile?.email)
+    .orElse((error) => {
+      console.error(
+        `Failed to fetch user email for ${userId}: ${getErrorMessage(error)}`
+      );
+      return ResultAsync.fromSafePromise(Promise.resolve(undefined));
+    });
+}
+
 function getMessagePermalink(
   client: WebClient,
   params: { channel: string; messageTs: string }

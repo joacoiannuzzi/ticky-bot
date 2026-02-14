@@ -51,7 +51,7 @@ export const Route = createFileRoute("/_authenticated/_sidebar/admin/settings")(
     beforeLoad: ({ context }) => {
       const session = context.session;
       if (session?.user?.role !== "admin") {
-        throw redirect({ to: "/" });
+        throw redirect({ to: "/dashboard" });
       }
     },
     component: AdminSettingsPage,

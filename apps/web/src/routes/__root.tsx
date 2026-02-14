@@ -65,7 +65,7 @@ function RootDocument() {
       <head>
         <HeadContent />
       </head>
-      <body className="h-svh overflow-y-hidden">
+      <body className="h-svh">
         <Providers emailEnabled={appConfig.emailEnabled}>
           <Outlet />
         </Providers>
