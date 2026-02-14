@@ -373,9 +373,7 @@ function OrgAISettingsCard({ organizationId }: { organizationId: string }) {
   );
 }
 
-export const Route = createFileRoute(
-  "/_authenticated/_sidebar/organization/config"
-)({
+export const Route = createFileRoute("/app/_sidebar/organization/config")({
   component: OrganizationConfigPage,
 });
 

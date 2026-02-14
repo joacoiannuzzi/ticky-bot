@@ -46,17 +46,15 @@ import {
 } from "@/components/ui/select";
 import { client, orpc, queryClient } from "@/utils/orpc";
 
-export const Route = createFileRoute("/_authenticated/_sidebar/admin/settings")(
-  {
-    beforeLoad: ({ context }) => {
-      const session = context.session;
-      if (session?.user?.role !== "admin") {
-        throw redirect({ to: "/dashboard" });
-      }
-    },
-    component: AdminSettingsPage,
-  }
-);
+export const Route = createFileRoute("/app/_sidebar/admin/settings")({
+  beforeLoad: ({ context }) => {
+    const session = context.session;
+    if (session?.user?.role !== "admin") {
+      throw redirect({ to: "/app" });
+    }
+  },
+  component: AdminSettingsPage,
+});
 
 // ============================================================================
 // Slack Settings Form

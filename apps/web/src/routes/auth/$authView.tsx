@@ -17,10 +17,7 @@ function RouteComponent() {
     <div className="flex h-full flex-col">
       <PublicHeader showAuthButtons={false} />
       <main className="container mx-auto flex flex-1 items-center justify-center overflow-y-auto">
-        <AuthView
-          callbackURL={callbackUrl ?? "/dashboard"}
-          pathname={authView}
-        />
+        <AuthView callbackURL={callbackUrl ?? "/app"} pathname={authView} />
       </main>
     </div>
   );

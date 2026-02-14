@@ -36,9 +36,7 @@ import {
 import { authClient } from "@/lib/auth-client";
 import { orpc } from "@/utils/orpc";
 
-export const Route = createFileRoute(
-  "/_authenticated/_sidebar/organization/usage"
-)({
+export const Route = createFileRoute("/app/_sidebar/organization/usage")({
   component: UsagePage,
 });
 

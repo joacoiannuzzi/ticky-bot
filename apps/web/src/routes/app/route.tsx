@@ -22,7 +22,7 @@ const getSidebarDefaultOpen = createIsomorphicFn()
     return cookie !== "false";
   });
 
-export const Route = createFileRoute("/_authenticated")({
+export const Route = createFileRoute("/app")({
   beforeLoad: ({ location, context }) => {
     const session = context.session;
     if (!session) {

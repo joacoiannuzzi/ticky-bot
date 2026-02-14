@@ -1,11 +1,5 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import {
-  BarChart3,
-  Home,
-  type LucideIcon,
-  Settings,
-  Shield,
-} from "lucide-react";
+import { BarChart3, type LucideIcon, Settings, Shield } from "lucide-react";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -26,13 +20,8 @@ interface NavItem {
 
 const items: NavItem[] = [
   {
-    titleKey: "Home",
-    url: "/dashboard",
-    icon: Home,
-  },
-  {
     titleKey: "Usage",
-    url: "/organization/usage",
+    url: "/app/organization/usage",
     icon: BarChart3,
   },
 ];
@@ -40,7 +29,7 @@ const items: NavItem[] = [
 const orgAdminItems: NavItem[] = [
   {
     titleKey: "Configuration",
-    url: "/organization/config",
+    url: "/app/organization/config",
     icon: Settings,
   },
 ];
@@ -48,7 +37,7 @@ const orgAdminItems: NavItem[] = [
 const adminItems: NavItem[] = [
   {
     titleKey: "Settings",
-    url: "/admin/settings",
+    url: "/app/admin/settings",
     icon: Shield,
   },
 ];

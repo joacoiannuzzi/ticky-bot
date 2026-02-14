@@ -9,7 +9,7 @@ export const Route = createFileRoute("/auth")({
 
     const session = context.session;
     if (session) {
-      throw redirect({ to: "/dashboard" });
+      throw redirect({ to: "/app" });
     }
   },
 });

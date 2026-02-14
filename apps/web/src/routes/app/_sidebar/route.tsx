@@ -8,7 +8,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 
-export const Route = createFileRoute("/_authenticated/_sidebar")({
+export const Route = createFileRoute("/app/_sidebar")({
   pendingComponent: () => <Loader />,
   component: SidebarLayout,
 });

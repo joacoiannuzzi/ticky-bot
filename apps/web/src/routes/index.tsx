@@ -21,7 +21,7 @@ import {
 export const Route = createFileRoute("/")({
   beforeLoad: ({ context }) => {
     if (context.session) {
-      throw redirect({ to: "/dashboard" });
+      throw redirect({ to: "/app" });
     }
   },
   component: LandingPage,
