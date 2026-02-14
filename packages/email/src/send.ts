@@ -26,7 +26,7 @@ export const sendEmail = async ({
 
   const html = await render(react);
 
-  const { data, error } = await resend.emails.send({
+  const { error } = await resend.emails.send({
     from: fromEmail,
     to,
     subject,
@@ -36,6 +36,4 @@ export const sendEmail = async ({
   if (error) {
     console.error({ error });
   }
-
-  console.log({ data });
 };
