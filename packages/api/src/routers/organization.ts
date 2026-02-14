@@ -11,6 +11,7 @@ import { match } from "ts-pattern";
 import z from "zod";
 
 const apiKeyProviderSchema = z.enum(["jira", "github", "slack"]);
+const aiProviderSchema = z.enum(["openrouter", "openai"]);
 
 type ApiKeyProvider = "jira" | "github" | "slack";
 
@@ -666,7 +667,98 @@ export const organizationRouter = {
           .where(eq(schema.organization.id, input.organizationId));
       }
 
+      // Clear GitHub org/repo access settings when removing the GitHub key
+      if (input.provider === "github") {
+        await db
+          .update(schema.orgSetting)
+          .set({ allowedOrgs: null, allowedRepos: null })
+          .where(eq(schema.orgSetting.organizationId, input.organizationId));
+      }
+
       return { success: true, provider: input.provider };
+    }),
+
+  getAISettings: protectedProcedure
+    .input(z.object({ organizationId: z.string() }))
+    .handler(async ({ input, context }) => {
+      await verifyOrgAdmin(context.session.user.id, input.organizationId);
+
+      const settings = await db.query.orgSetting.findFirst({
+        where: eq(schema.orgSetting.organizationId, input.organizationId),
+      });
+
+      const apiKey = settings?.aiApiKey
+        ? safeDecryptToken(settings.aiApiKey)
+        : null;
+
+      return {
+        provider: aiProviderSchema
+          .catch("openrouter")
+          .parse(settings?.aiProvider),
+        apiKeyConfigured: Boolean(apiKey),
+        model: settings?.aiModel ?? null,
+      };
+    }),
+
+  setAISettings: protectedProcedure
+    .input(
+      z.object({
+        organizationId: z.string(),
+        provider: aiProviderSchema.optional(),
+        apiKey: z.string().min(1).optional(),
+        model: z.string().min(1).optional(),
+      })
+    )
+    .handler(async ({ input, context }) => {
+      await verifyOrgAdmin(context.session.user.id, input.organizationId);
+
+      const updateData = {
+        ...(input.provider !== undefined && { aiProvider: input.provider }),
+        ...(input.apiKey !== undefined && { aiApiKey: encrypt(input.apiKey) }),
+        ...(input.model !== undefined && { aiModel: input.model }),
+      };
+
+      const existing = await db.query.orgSetting.findFirst({
+        where: eq(schema.orgSetting.organizationId, input.organizationId),
+      });
+
+      if (existing) {
+        await db
+          .update(schema.orgSetting)
+          .set(updateData)
+          .where(eq(schema.orgSetting.organizationId, input.organizationId));
+      } else {
+        await db.insert(schema.orgSetting).values({
+          organizationId: input.organizationId,
+          ...updateData,
+        });
+      }
+
+      return { success: true };
+    }),
+
+  deleteAISettings: protectedProcedure
+    .input(
+      z.object({
+        organizationId: z.string(),
+        apiKey: z.boolean().optional(),
+        model: z.boolean().optional(),
+      })
+    )
+    .handler(async ({ input, context }) => {
+      await verifyOrgAdmin(context.session.user.id, input.organizationId);
+
+      const updateData = {
+        ...(input.apiKey && { aiApiKey: null }),
+        ...(input.model && { aiModel: null }),
+      };
+
+      await db
+        .update(schema.orgSetting)
+        .set(updateData)
+        .where(eq(schema.orgSetting.organizationId, input.organizationId));
+
+      return { success: true };
     }),
 };
 

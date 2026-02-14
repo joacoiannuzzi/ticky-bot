@@ -28,8 +28,12 @@ export const createDatabaseContext = (): DatabaseContext => {
     failAgentSession,
     cancelAgentSession,
   } = createAgentSessionStore(db);
-  const { getSlackAppToken, getSlackSigningSecret, getAISettings } =
-    createAppSettingsStore(db);
+  const {
+    getSlackAppToken,
+    getSlackSigningSecret,
+    getAISettings,
+    getOrgAISettings,
+  } = createAppSettingsStore(db);
 
   return {
     getOrganizationBySlackTeam,
@@ -50,6 +54,7 @@ export const createDatabaseContext = (): DatabaseContext => {
     getSlackAppToken,
     getSlackSigningSecret,
     getAISettings,
+    getOrgAISettings,
   };
 };
 

@@ -12,15 +12,14 @@ import Cookies from "js-cookie";
 import Loader from "@/components/loader";
 import { SIDEBAR_COOKIE_NAME } from "@/components/ui/sidebar";
 
-const getSidebarState = createIsomorphicFn()
+const getSidebarDefaultOpen = createIsomorphicFn()
   .server(() => {
-    const sidebarStateCookie = getCookie(SIDEBAR_COOKIE_NAME);
-    const sidebarState = sidebarStateCookie === "true";
-    return sidebarState;
+    const cookie = getCookie(SIDEBAR_COOKIE_NAME);
+    return cookie !== "false";
   })
   .client(() => {
-    const sidebarState = Cookies.get(SIDEBAR_COOKIE_NAME);
-    return sidebarState === "true";
+    const cookie = Cookies.get(SIDEBAR_COOKIE_NAME);
+    return cookie !== "false";
   });
 
 export const Route = createFileRoute("/_authenticated")({
@@ -37,9 +36,9 @@ export const Route = createFileRoute("/_authenticated")({
         },
       });
     }
-    const sidebarState = getSidebarState();
+    const sidebarDefaultOpen = getSidebarDefaultOpen();
 
-    return { sidebarState };
+    return { sidebarDefaultOpen };
   },
   pendingComponent: () => <Loader />,
   component: AuthenticatedLayout,

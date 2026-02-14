@@ -198,4 +198,9 @@ export interface DatabaseContext {
     apiKey: string | null;
     model: string | null;
   }>;
+  getOrgAISettings: (organizationId: string) => Promise<{
+    provider: "openrouter" | "openai";
+    apiKey: string | null;
+    model: string | null;
+  } | null>;
 }

@@ -22,73 +22,84 @@ interface NavItem {
   titleKey: string;
   url: NavItemUrl;
   icon: LucideIcon;
-  adminOnly?: boolean;
 }
 
 const items: NavItem[] = [
   {
-    titleKey: "home",
+    titleKey: "Home",
     url: "/",
     icon: Home,
   },
   {
-    titleKey: "admin",
-    url: "/admin/settings",
-    icon: Shield,
-    adminOnly: true,
-  },
-  {
-    titleKey: "config",
+    titleKey: "Configuration",
     url: "/organization/config",
     icon: Settings,
   },
   {
-    titleKey: "usage",
+    titleKey: "Usage",
     url: "/organization/usage",
     icon: BarChart3,
   },
 ];
 
-export function NavMain() {
+const adminItems: NavItem[] = [
+  {
+    titleKey: "Settings",
+    url: "/admin/settings",
+    icon: Shield,
+  },
+];
+
+function NavItems({ navItems }: { readonly navItems: NavItem[] }) {
   const location = useLocation();
   const currentPath = location.pathname;
-  const session = authClient.useSession();
-
-  const isAdmin = session.data?.user?.role === "admin";
-
-  const visibleItems = items.filter(
-    (item) => !item.adminOnly || (item.adminOnly && isAdmin)
-  );
 
   return (
-    <SidebarGroup>
-      <SidebarGroupLabel>Navigation</SidebarGroupLabel>
-      <SidebarMenu className="flex flex-col gap-1">
-        {visibleItems.map((item) => {
-          const title = item.titleKey;
-          const isActive =
-            currentPath === item.url ||
-            (item.url !== "/" && currentPath.startsWith(`${item.url}/`));
-          return (
-            <SidebarMenuItem className="p-0" key={item.titleKey}>
-              <SidebarMenuButton
-                asChild
-                className="p-0"
-                isActive={isActive}
-                tooltip={title}
+    <SidebarMenu className="flex flex-col gap-1">
+      {navItems.map((item) => {
+        const title = item.titleKey;
+        const isActive =
+          currentPath === item.url ||
+          (item.url !== "/" && currentPath.startsWith(`${item.url}/`));
+        return (
+          <SidebarMenuItem className="p-0" key={item.titleKey}>
+            <SidebarMenuButton
+              asChild
+              className="p-0"
+              isActive={isActive}
+              tooltip={title}
+            >
+              <Link
+                className="flex w-full flex-row items-center gap-2 p-2"
+                to={item.url}
               >
-                <Link
-                  className="flex w-full flex-row items-center gap-2 p-2"
-                  to={item.url}
-                >
-                  <item.icon />
-                  <span>{title}</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          );
-        })}
-      </SidebarMenu>
-    </SidebarGroup>
+                <item.icon />
+                <span>{title}</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        );
+      })}
+    </SidebarMenu>
+  );
+}
+
+export function NavMain() {
+  const session = authClient.useSession();
+  const isAdmin = session.data?.user?.role === "admin";
+
+  return (
+    <>
+      <SidebarGroup>
+        <SidebarGroupLabel>Navigation</SidebarGroupLabel>
+        <NavItems navItems={items} />
+      </SidebarGroup>
+      {isAdmin && (
+        <SidebarGroup className="mt-8">
+          <SidebarGroupLabel>Admin</SidebarGroupLabel>
+          <NavItems navItems={adminItems} />
+        </SidebarGroup>
+      )}
+    </>
   );
 }

@@ -149,10 +149,11 @@ const handleTicketResult = (
 };
 
 const getValidatedAI = (
-  params: TicketRequestParams
+  params: TicketRequestParams,
+  organizationId?: string
 ): ResultAsync<AIModelInfo, AppError> =>
   params.bot
-    .getAIModelInfo()
+    .getAIModelInfo(organizationId)
     .mapErr((error) =>
       createSlackError(
         "AI is not configured. Please configure the AI provider in Admin Settings or set AI_API_KEY environment variable.",
@@ -203,9 +204,9 @@ const runTicketWorkflow = (
   const sessionId = crypto.randomUUID();
   const startTime = Date.now();
 
-  return getValidatedAI(params)
-    .andThen((aiInfo) =>
-      resolveOrganizationId(params).andThen((organizationId) =>
+  return resolveOrganizationId(params)
+    .andThen((organizationId) =>
+      getValidatedAI(params, organizationId).andThen((aiInfo) =>
         createSessionRecord(params, sessionId, organizationId, aiInfo).map(
           () => ({ aiInfo, organizationId })
         )

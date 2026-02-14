@@ -1,5 +1,6 @@
 import { db, STANDALONE_ORG_ID } from "@ticky-bot/db";
 import * as schema from "@ticky-bot/db/schema/auth";
+import { orgSetting } from "@ticky-bot/db/schema/bot";
 import {
   EmailVerification,
   isEmailEnabled,
@@ -201,6 +202,24 @@ export const auth = betterAuth({
           });
         },
       },
+      delete: {
+        async after(account, _context) {
+          if (account.providerId !== "github") {
+            return;
+          }
+          // Clear GitHub org/repo access settings for all orgs the user belongs to
+          const memberships = await db.query.member.findMany({
+            where: eq(schema.member.userId, account.userId),
+          });
+
+          for (const membership of memberships) {
+            await db
+              .update(orgSetting)
+              .set({ allowedOrgs: null, allowedRepos: null })
+              .where(eq(orgSetting.organizationId, membership.organizationId));
+          }
+        },
+      },
     },
   },
   trustedOrigins,
@@ -238,13 +257,13 @@ export const auth = betterAuth({
     },
     changeEmail: {
       enabled: true,
-      updateEmailWithoutVerification: false,
+      updateEmailWithoutVerification: true,
     },
   },
   plugins: [
     tanstackStartCookies(),
     openAPI(),
-    admin(),
+    admin({}),
     organization({
       ...(isStandaloneMode
         ? {

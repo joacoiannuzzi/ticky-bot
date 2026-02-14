@@ -22,6 +22,9 @@ export function Providers({ children, emailEnabled }: ProvidersProps) {
     >
       <AuthQueryProvider>
         <AuthUIProviderTanstack
+          account={{
+            fields: ["name"],
+          }}
           authClient={authClient}
           changeEmail
           deleteUser={{
@@ -41,6 +44,9 @@ export function Providers({ children, emailEnabled }: ProvidersProps) {
           replace={(href) => router.navigate({ href, replace: true })}
           signUp={{
             fields: [],
+          }}
+          social={{
+            providers: ["slack"],
           }}
         >
           {children}
