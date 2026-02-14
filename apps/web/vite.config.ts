@@ -9,6 +9,9 @@ import tsconfigPaths from "vite-tsconfig-paths";
 const isDev = process.env.NODE_ENV !== "production";
 
 export default defineConfig({
+  define: {
+    __BUILD_DATE__: JSON.stringify(new Date().toISOString()),
+  },
   plugins: [
     tsconfigPaths(),
     tailwindcss(),
