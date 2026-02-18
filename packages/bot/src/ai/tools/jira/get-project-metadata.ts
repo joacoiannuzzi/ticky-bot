@@ -114,40 +114,16 @@ export function createGetProjectMetadataTool(
   });
 
   return tool({
-    description: `Get comprehensive metadata for a Jira project including:
-- Available issue types (Task, Bug, Story, etc.)
-- Required fields for each issue type
-- Important optional fields (system fields + commonly used custom fields)
-- Available components
-- Available epics (keys and summaries)
-- Custom field information with allowed values
+    description: `Get comprehensive metadata for a Jira project: issue types, required/optional fields, components, epics, and custom field allowed values.
 
-IMPORTANT: Always call this tool BEFORE creating a Jira ticket to understand what fields are required for the target project and issue type. Different projects may have different required fields and custom fields.
+IMPORTANT: Always call this tool BEFORE createJiraTicket. Different projects have different required fields and custom fields.
 
-The tool returns detailed information about each issue type including:
-- Field name and key (e.g., "components", "customfield_10532")
-- Whether the field is required or optional
-- Field type (string, array, version, etc.)
-- Allowed values for fields with constrained options (with id, name, value for each option)
+Returns per issue type:
+- Field name, key, type, required/optional status
+- Allowed values for constrained fields (with id, name, value)
+- Both system fields (priority, labels, components, versions, fixVersions, reporter, etc.) and custom fields (acceptance criteria, story points, sprint, team, environment, severity, etc.)
 
-IMPORTANT FIELDS: The tool returns both system fields and custom fields including:
-SYSTEM FIELDS:
-- Priority, Labels, Components, Assignee (standard fields)
-- Versions (Affects Versions - often required for Bugs), Fix Versions
-- Due Date, Reporter, Parent Issue
-
-CUSTOM FIELDS:
-- Acceptance Criteria, Story Points, Epic Link, Sprint, Team, Environment
-- Severity, Discovered, Reproduction Steps, Test fields
-- Any other commonly used custom fields
-
-Use this metadata to:
-1. Populate ALL required fields (in customFields parameter if they're custom fields)
-2. Use important optional fields when relevant:
-   - Versions/Fix Versions for Bugs
-   - Story Points for Stories/Tasks
-   - Environment/Severity for Bugs
-3. Ensure field values match allowedValues constraints`,
+Use this metadata to populate ALL required fields and relevant optional fields in createJiraTicket. For fields with allowedValues, you MUST use one of the provided options.`,
     inputSchema: asSchema(schema),
     execute: async (input: z.infer<typeof schema>) => {
       console.log(

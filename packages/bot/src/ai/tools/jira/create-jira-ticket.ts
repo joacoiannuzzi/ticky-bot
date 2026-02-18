@@ -114,7 +114,7 @@ Always check the allowedValues array in getProjectMetadata to use valid values.`
       .string()
       .optional()
       .describe(
-        "Epic issue key to link this ticket under an epic (e.g., FRONT-123)."
+        "Epic issue key to link this ticket under an epic (e.g., FRONT-123). Only set when the user explicitly asks to link to an epic. Choose the best match from the epics list returned by getProjectMetadata."
       ),
     acceptanceCriteria: z
       .array(z.string())
@@ -342,44 +342,21 @@ export function createJiraTicketTool(
   const schema = createTicketSchema(availableProjects);
 
   return tool({
-    description: `Create a Jira ticket in one of the available projects. A Slack notification will be automatically posted when the ticket is created successfully.
+    description: `Create a Jira ticket. A Slack notification is automatically posted on success. A traceability section ("Created by Ticky Bot" + Slack permalink) is auto-appended to the description — do not add one manually.
 
-CRITICAL WORKFLOW:
-1. FIRST call getProjectMetadata to understand required fields for the target project and issue type
-2. THEN call this tool with ALL required fields populated
+PREREQUISITES:
+1. Call getProjectMetadata FIRST to discover required fields, issue types, components, and epics for the target project
+2. Read at least 3 code files (via readFiles) before calling this tool
+3. Populate ALL required fields from the metadata — both system fields and custom fields
 
-IMPORTANT: Different projects have different required fields. Some may require:
-- Components (components field or component IDs)
-- Affects versions (versions array)
-- Custom fields (e.g., "Discovered", "Story Points", etc.)
+TICKET QUALITY:
+- Always include acceptance criteria: use customFields if a custom field exists for it, otherwise use the acceptanceCriteria parameter
+- Populate relevant optional fields when the context supports them (story points, environment, severity, versions, fixVersions, sprint, team, etc.)
+- Only set epicKey when the user explicitly asks to link to an epic — choose the best match from the epics list in getProjectMetadata; ask for clarification if no clear match
+- Include relevant code references from your exploration
+- Description uses Markdown (auto-converted to ADF). CRITICAL: Do NOT nest formatting marks — never combine code formatting with italic/bold on the same text (e.g., \`code\` or *italic* but NOT *\`both\`*)
 
-Always consult getProjectMetadata BEFORE creating a ticket to ensure you provide all required fields.
-
-Fields:
-- projectKey: string - Target project
-- title: string (max 100 chars)
-- description: Markdown string (converted to ADF automatically)
-- type: string - Issue type from getProjectMetadata
-- priority: optional "Highest" | "High" | "Medium" | "Low" | "Lowest"
-- labels: optional string[]
-- components: optional string[] - Component names from getProjectMetadata
-- customFields: optional object - ALL required fields (system + custom) + relevant optional fields
-  * Always populate relevant optional fields when the context supports them
-  * Check metadata for important fields including:
-  * SYSTEM FIELDS: versions (Affects Versions - often required for Bugs), fixVersions, duedate
-  * CUSTOM FIELDS: Acceptance Criteria, Story Points, Environment, Severity, Sprint, Epic, Team
-  * For Acceptance Criteria custom field: add here and skip acceptanceCriteria parameter
-  * For Versions: {"versions": [{"name": "version name"}]} - often required for Bugs
-  * For Story Points: add estimation for Stories/Tasks
-  * For Environment/Severity: add for Bugs
-- epicKey: optional string - link this ticket under an epic (e.g., FRONT-123)
-- acceptanceCriteria: optional string[] - ONLY use if no custom field for acceptance criteria exists
-- technicalDetails: optional string[]
-- codeReferences: optional array of {file, url, description}
-
-CRITICAL FORMATTING RULE: Do NOT nest formatting marks. ADF format does not support combining code formatting with italic/bold on the same text.
-- ✅ Good: \`likePost\` (code only) or *likePost* (italic only) or **likePost** (bold only)
-- ❌ Bad: *\`likePost\`* (code inside italic) or \`*likePost*\` (italic inside code)`,
+See each parameter's description below for detailed value format guidance.`,
     inputSchema: asSchema(schema),
     execute: async (input: z.infer<typeof schema>) => {
       await updateTicketStatusMessage({
