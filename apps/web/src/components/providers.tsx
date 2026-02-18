@@ -24,6 +24,7 @@ export function Providers({ children, emailEnabled }: ProvidersProps) {
         <AuthUIProviderTanstack
           account={{
             fields: ["name"],
+            basePath: "/app/account",
           }}
           authClient={authClient}
           changeEmail
@@ -39,7 +40,9 @@ export function Providers({ children, emailEnabled }: ProvidersProps) {
             router.invalidate();
           }}
           optimistic={true}
-          organization={{}}
+          organization={{
+            basePath: "/app/organization",
+          }}
           persistClient={false}
           replace={(href) => router.navigate({ href, replace: true })}
           signUp={{

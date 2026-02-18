@@ -92,7 +92,7 @@ function DeploymentTag() {
   return (
     <div className="pointer-events-none fixed right-2 bottom-2 z-50">
       <span className="pointer-events-auto rounded-md bg-muted/80 px-2 py-1 font-mono text-[10px] text-muted-foreground backdrop-blur-sm">
-        {formatted}
+        BETA {formatted}
       </span>
     </div>
   );
