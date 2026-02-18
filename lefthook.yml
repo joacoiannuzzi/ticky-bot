@@ -6,5 +6,5 @@ pre-commit:
   commands:
     check:
       name: TS Check & Lint
-      run: bun run check
+      run: PATH="$HOME/.bun/bin:$PATH" bun run check
       stage_fixed: true
