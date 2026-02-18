@@ -9,15 +9,19 @@ import tsconfigPaths from "vite-tsconfig-paths";
 const isDev = process.env.NODE_ENV !== "production";
 
 export default defineConfig({
+  define: {
+    __BUILD_DATE__: JSON.stringify(new Date().toISOString()),
+  },
   plugins: [
     tsconfigPaths(),
     tailwindcss(),
     tanstackStart(),
     viteReact(),
-    nitro({
-      preset: "bun",
-      plugins: ["./src/app/server/plugins/bot.ts"],
-    }),
+    isDev
+      ? nitro({
+          preset: "bun",
+        })
+      : undefined,
     isDev
       ? checker({
           typescript: {

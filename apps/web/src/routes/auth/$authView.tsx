@@ -1,6 +1,7 @@
 import { AuthView } from "@daveyplate/better-auth-ui";
 import { createFileRoute } from "@tanstack/react-router";
 import z from "zod";
+import { PublicHeader } from "@/components/public-header";
 
 export const Route = createFileRoute("/auth/$authView")({
   component: RouteComponent,
@@ -13,8 +14,11 @@ function RouteComponent() {
   const { authView } = Route.useParams();
   const { callbackUrl } = Route.useSearch();
   return (
-    <main className="container mx-auto flex h-full flex-1 items-center justify-center overflow-y-scroll">
-      <AuthView callbackURL={callbackUrl ?? "/"} pathname={authView} />
-    </main>
+    <div className="flex h-full flex-col">
+      <PublicHeader showAuthButtons={false} />
+      <main className="container mx-auto flex flex-1 items-center justify-center overflow-y-auto">
+        <AuthView callbackURL={callbackUrl ?? "/app"} pathname={authView} />
+      </main>
+    </div>
   );
 }

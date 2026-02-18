@@ -5,7 +5,12 @@ import { ThemeProvider } from "next-themes";
 import type { ReactNode } from "react";
 import { authClient } from "@/lib/auth-client";
 
-export function Providers({ children }: { children: ReactNode }) {
+interface ProvidersProps {
+  readonly children: ReactNode;
+  readonly emailEnabled: boolean;
+}
+
+export function Providers({ children, emailEnabled }: ProvidersProps) {
   const router = useRouter();
 
   return (
@@ -17,13 +22,16 @@ export function Providers({ children }: { children: ReactNode }) {
     >
       <AuthQueryProvider>
         <AuthUIProviderTanstack
+          account={{
+            fields: ["name"],
+          }}
           authClient={authClient}
           changeEmail
           deleteUser={{
-            verification: false,
+            verification: emailEnabled,
           }}
           emailOTP={false}
-          emailVerification={false}
+          emailVerification={emailEnabled}
           Link={({ href, ...props }) => <Link to={href} {...props} />}
           nameRequired={false}
           navigate={(href) => router.navigate({ href })}
@@ -36,6 +44,9 @@ export function Providers({ children }: { children: ReactNode }) {
           replace={(href) => router.navigate({ href, replace: true })}
           signUp={{
             fields: [],
+          }}
+          social={{
+            providers: ["slack"],
           }}
         >
           {children}

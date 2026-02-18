@@ -1,11 +1,5 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import {
-  BarChart3,
-  Home,
-  type LucideIcon,
-  Settings,
-  Shield,
-} from "lucide-react";
+import { BarChart3, type LucideIcon, Settings, Shield } from "lucide-react";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -22,73 +16,91 @@ interface NavItem {
   titleKey: string;
   url: NavItemUrl;
   icon: LucideIcon;
-  adminOnly?: boolean;
 }
 
 const items: NavItem[] = [
   {
-    titleKey: "home",
-    url: "/",
-    icon: Home,
-  },
-  {
-    titleKey: "admin",
-    url: "/admin/settings",
-    icon: Shield,
-    adminOnly: true,
-  },
-  {
-    titleKey: "config",
-    url: "/organization/config",
-    icon: Settings,
-  },
-  {
-    titleKey: "usage",
-    url: "/organization/usage",
+    titleKey: "Usage",
+    url: "/app/organization/usage",
     icon: BarChart3,
   },
 ];
 
-export function NavMain() {
+const orgAdminItems: NavItem[] = [
+  {
+    titleKey: "Configuration",
+    url: "/app/organization/config",
+    icon: Settings,
+  },
+];
+
+const adminItems: NavItem[] = [
+  {
+    titleKey: "Settings",
+    url: "/app/admin/settings",
+    icon: Shield,
+  },
+];
+
+function NavItems({ navItems }: { readonly navItems: NavItem[] }) {
   const location = useLocation();
   const currentPath = location.pathname;
-  const session = authClient.useSession();
-
-  const isAdmin = session.data?.user?.role === "admin";
-
-  const visibleItems = items.filter(
-    (item) => !item.adminOnly || (item.adminOnly && isAdmin)
-  );
 
   return (
-    <SidebarGroup>
-      <SidebarGroupLabel>Navigation</SidebarGroupLabel>
-      <SidebarMenu className="flex flex-col gap-1">
-        {visibleItems.map((item) => {
-          const title = item.titleKey;
-          const isActive =
-            currentPath === item.url ||
-            (item.url !== "/" && currentPath.startsWith(`${item.url}/`));
-          return (
-            <SidebarMenuItem className="p-0" key={item.titleKey}>
-              <SidebarMenuButton
-                asChild
-                className="p-0"
-                isActive={isActive}
-                tooltip={title}
+    <SidebarMenu className="flex flex-col gap-1">
+      {navItems.map((item) => {
+        const title = item.titleKey;
+        const isActive =
+          currentPath === item.url ||
+          (item.url !== "/" && currentPath.startsWith(`${item.url}/`));
+        return (
+          <SidebarMenuItem className="p-0" key={item.titleKey}>
+            <SidebarMenuButton
+              asChild
+              className="p-0"
+              isActive={isActive}
+              tooltip={title}
+            >
+              <Link
+                className="flex w-full flex-row items-center gap-2 p-2"
+                to={item.url}
               >
-                <Link
-                  className="flex w-full flex-row items-center gap-2 p-2"
-                  to={item.url}
-                >
-                  <item.icon />
-                  <span>{title}</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          );
-        })}
-      </SidebarMenu>
-    </SidebarGroup>
+                <item.icon />
+                <span>{title}</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        );
+      })}
+    </SidebarMenu>
+  );
+}
+
+export function NavMain() {
+  const session = authClient.useSession();
+  const activeMember = authClient.useActiveMember();
+  const isAppAdmin = session.data?.user?.role === "admin";
+  const memberRole = activeMember.data?.role;
+  const isOrgAdmin = memberRole === "owner" || memberRole === "admin";
+
+  return (
+    <>
+      <SidebarGroup>
+        <SidebarGroupLabel>Navigation</SidebarGroupLabel>
+        <NavItems navItems={items} />
+      </SidebarGroup>
+      {isOrgAdmin && (
+        <SidebarGroup>
+          <SidebarGroupLabel>Organization</SidebarGroupLabel>
+          <NavItems navItems={orgAdminItems} />
+        </SidebarGroup>
+      )}
+      {isAppAdmin && (
+        <SidebarGroup className="mt-8">
+          <SidebarGroupLabel>Admin</SidebarGroupLabel>
+          <NavItems navItems={adminItems} />
+        </SidebarGroup>
+      )}
+    </>
   );
 }

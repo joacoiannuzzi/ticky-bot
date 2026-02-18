@@ -1,6 +1,6 @@
 /**
  * App Settings Store
- * Manages global application settings from the database
+ * Manages global and per-organization AI settings from the database
  */
 
 import { schema } from "@ticky-bot/db";
@@ -33,6 +33,7 @@ export interface AppSettingsStore {
   getSlackAppToken: () => Promise<string | null>;
   getSlackSigningSecret: () => Promise<string | null>;
   getAISettings: () => Promise<AISettings>;
+  getOrgAISettings: (organizationId: string) => Promise<AISettings | null>;
 }
 
 export const createAppSettingsStore = (db: DBClient): AppSettingsStore => {
@@ -67,6 +68,22 @@ export const createAppSettingsStore = (db: DBClient): AppSettingsStore => {
         provider: isAIProvider(provider) ? provider : "openrouter",
         apiKey,
         model,
+      };
+    },
+    getOrgAISettings: async (organizationId: string) => {
+      const settings = await db.query.orgSetting.findFirst({
+        where: eq(schema.orgSetting.organizationId, organizationId),
+      });
+      // Return null if the org has no AI settings at all
+      if (!(settings?.aiApiKey || settings?.aiProvider || settings?.aiModel)) {
+        return null;
+      }
+      return {
+        provider: isAIProvider(settings.aiProvider)
+          ? settings.aiProvider
+          : "openrouter",
+        apiKey: settings.aiApiKey ? decrypt(settings.aiApiKey) : null,
+        model: settings.aiModel ?? null,
       };
     },
   };

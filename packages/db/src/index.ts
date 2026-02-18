@@ -1,11 +1,11 @@
-import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { env } from "@ticky-bot/env/server";
+import { SQL } from "bun";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/bun-sqlite";
-import { migrate } from "drizzle-orm/bun-sqlite/migrator";
+import { drizzle } from "drizzle-orm/bun-sql";
+import { migrate } from "drizzle-orm/bun-sql/migrator";
 
 import * as schema from "./schema";
 
@@ -16,9 +16,7 @@ export const STANDALONE_ORG_ID = "standalone-default-org";
 export const STANDALONE_ORG_SLUG = "default";
 export const STANDALONE_ORG_NAME = "Default Organization";
 
-// Remove "file:" prefix if present for Bun SQLite
-const dbPath = env.DATABASE_URL.replace(/^file:/, "");
-const client = new Database(dbPath, { create: true });
+const client = new SQL(env.DATABASE_URL);
 
 export const db = drizzle({ client, schema });
 export type DatabaseClient = typeof db;
@@ -40,25 +38,23 @@ if (!migrationsFolder) {
   process.exit(1);
 }
 
-migrate(db, { migrationsFolder });
+await migrate(db, { migrationsFolder });
 
 // In standalone mode, ensure the default organization exists
 if (env.APP_MODE === "standalone") {
-  const existing = db
+  const [existing] = await db
     .select()
     .from(schema.organization)
     .where(eq(schema.organization.id, STANDALONE_ORG_ID))
-    .get();
+    .limit(1);
 
   if (!existing) {
-    db.insert(schema.organization)
-      .values({
-        id: STANDALONE_ORG_ID,
-        name: STANDALONE_ORG_NAME,
-        slug: STANDALONE_ORG_SLUG,
-        createdAt: new Date(),
-      })
-      .run();
+    await db.insert(schema.organization).values({
+      id: STANDALONE_ORG_ID,
+      name: STANDALONE_ORG_NAME,
+      slug: STANDALONE_ORG_SLUG,
+      createdAt: new Date(),
+    });
     console.log(
       `✅ Created standalone organization "${STANDALONE_ORG_NAME}" (${STANDALONE_ORG_SLUG})`
     );

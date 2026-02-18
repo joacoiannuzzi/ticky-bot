@@ -1,6 +1,6 @@
 /**
  * Bot Manager - Types, schemas, factory, and pure helpers.
- * Mutable globalThis read/write primitives live in manager.mutable.ts.
+ * Mutable STATE read/write primitives live in manager.mutable.ts.
  */
 
 import type { BotContext } from "@bot/bot/state";

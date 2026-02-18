@@ -1,5 +1,14 @@
 import { db, STANDALONE_ORG_ID } from "@ticky-bot/db";
 import * as schema from "@ticky-bot/db/schema/auth";
+import { orgSetting } from "@ticky-bot/db/schema/bot";
+import {
+  EmailVerification,
+  isEmailEnabled,
+  OrganizationInvitation,
+  PasswordReset,
+  sendEmail,
+  Welcome,
+} from "@ticky-bot/email";
 import { env } from "@ticky-bot/env/server";
 import { encrypt } from "@ticky-bot/shared/crypto";
 import { betterAuth, type SocialProviders } from "better-auth";
@@ -82,7 +91,7 @@ export const auth = betterAuth({
   baseURL: env.APP_BASE_URL,
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, {
-    provider: "sqlite",
+    provider: "pg",
     schema,
   }),
   databaseHooks: {
@@ -101,6 +110,13 @@ export const auth = betterAuth({
           return { data: user };
         },
         async after(user, _context) {
+          // Send welcome email (fire-and-forget, intentionally not awaited)
+          sendEmail({
+            to: user.email,
+            subject: "Welcome to Ticky Bot",
+            react: Welcome({ name: user.name }),
+          });
+
           if (isStandaloneMode) {
             // In standalone mode, add every new user to the default organization
             const existingMember = await db.query.member.findFirst({
@@ -186,6 +202,24 @@ export const auth = betterAuth({
           });
         },
       },
+      delete: {
+        async after(account, _context) {
+          if (account.providerId !== "github") {
+            return;
+          }
+          // Clear GitHub org/repo access settings for all orgs the user belongs to
+          const memberships = await db.query.member.findMany({
+            where: eq(schema.member.userId, account.userId),
+          });
+
+          for (const membership of memberships) {
+            await db
+              .update(orgSetting)
+              .set({ allowedOrgs: null, allowedRepos: null })
+              .where(eq(orgSetting.organizationId, membership.organizationId));
+          }
+        },
+      },
     },
   },
   trustedOrigins,
@@ -193,6 +227,22 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: false,
     autoSignIn: true,
+    sendResetPassword: ({ user, url }) =>
+      sendEmail({
+        to: user.email,
+        subject: "Reset your password",
+        react: PasswordReset({ name: user.name, url }),
+      }),
+  },
+  emailVerification: {
+    sendVerificationEmail: ({ user, url }) =>
+      sendEmail({
+        to: user.email,
+        subject: "Verify your email address",
+        react: EmailVerification({ name: user.name, url }),
+      }),
+    sendOnSignUp: isEmailEnabled,
+    autoSignInAfterVerification: true,
   },
   socialProviders,
   account: {
@@ -213,13 +263,26 @@ export const auth = betterAuth({
   plugins: [
     tanstackStartCookies(),
     openAPI(),
-    admin(),
+    admin({}),
     organization({
       ...(isStandaloneMode
         ? {
             allowUserToCreateOrganization: false,
           }
         : {}),
+      sendInvitationEmail(data) {
+        const inviteLink = `${env.APP_BASE_URL}/accept-invitation?invitationId=${data.id}`;
+        return sendEmail({
+          to: data.email,
+          subject: `You've been invited to join ${data.organization.name}`,
+          react: OrganizationInvitation({
+            inviterName: data.inviter.user.name,
+            inviterEmail: data.inviter.user.email,
+            organizationName: data.organization.name,
+            inviteLink,
+          }),
+        });
+      },
     }),
   ],
 });

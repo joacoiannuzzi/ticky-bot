@@ -5,17 +5,15 @@ import {
 } from "@daveyplate/better-auth-ui";
 import { createFileRoute } from "@tanstack/react-router";
 
-export const Route = createFileRoute(
-  "/_authenticated/_sidebar/account/$accountView"
-)({
+export const Route = createFileRoute("/app/_sidebar/account/$accountView")({
   component: RouteComponent,
 });
 
 function RouteComponent() {
   const { accountView } = Route.useParams();
-  const { appMode } = Route.useRouteContext();
+  const { appConfig } = Route.useRouteContext();
 
-  if (appMode === "standalone") {
+  if (appConfig.appMode === "standalone") {
     return (
       <main className="container mx-auto h-full overflow-y-scroll pt-4">
         <AccountSettingsCards />

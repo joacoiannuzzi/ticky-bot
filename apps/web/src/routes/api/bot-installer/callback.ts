@@ -128,7 +128,7 @@ const handleCallback = async ({ request }: { request: Request }) => {
   });
 
   return Response.redirect(
-    new URL("/organization/config", env.APP_BASE_URL).toString()
+    new URL("/app/organization/config", env.APP_BASE_URL).toString()
   );
 };
 

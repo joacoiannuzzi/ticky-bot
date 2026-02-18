@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@ticky-bot/db": "workspace:*",
+    "@ticky-bot/email": "workspace:*",
     "@ticky-bot/env": "workspace:*",
     "@ticky-bot/shared": "workspace:*",
     "better-auth": "catalog:",

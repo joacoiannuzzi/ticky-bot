@@ -8,20 +8,20 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 
-export const Route = createFileRoute("/_authenticated/_sidebar")({
+export const Route = createFileRoute("/app/_sidebar")({
   pendingComponent: () => <Loader />,
   component: SidebarLayout,
 });
 
 function SidebarLayout() {
-  const { sidebarState, appMode } = Route.useRouteContext();
+  const { sidebarDefaultOpen, appConfig } = Route.useRouteContext();
 
   return (
     <SidebarProvider
-      className="h-full overflow-y-hidden"
-      defaultOpen={sidebarState}
+      className="h-svh overflow-y-hidden"
+      defaultOpen={sidebarDefaultOpen}
     >
-      <AppSidebar appMode={appMode} collapsible="icon" />
+      <AppSidebar appMode={appConfig.appMode} collapsible="icon" />
       <SidebarInset className="overflow-y-hidden">
         <header className="h-12 w-full px-2">
           <div className="flex h-full items-center gap-2">

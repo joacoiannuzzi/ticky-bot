@@ -35,8 +35,10 @@ export interface BotContext {
   config: BotConfig;
   db: DatabaseContext;
   runtime: RuntimeState;
-  getAIModel: () => ResultAsync<LanguageModel, AppError>;
-  getAIModelInfo: () => ResultAsync<AIModelInfo, AppError>;
+  getAIModel: (organizationId?: string) => ResultAsync<LanguageModel, AppError>;
+  getAIModelInfo: (
+    organizationId?: string
+  ) => ResultAsync<AIModelInfo, AppError>;
   getGitHubClient: (teamId: string) => ResultAsync<Octokit, AppError>;
   getJiraClient: (
     teamId: string,
@@ -85,20 +87,48 @@ const DEFAULT_MODELS: Record<string, string> = {
 };
 
 /**
- * Resolve AI settings by checking database first, falling back to config.
- * This allows users to configure AI provider/key/model via the admin UI
- * and have those settings take effect on the next request.
+ * Resolve AI settings by merging org-level overrides on top of global settings.
+ * Org AI configuration is entirely optional — any field not set at the org level
+ * falls through to global DB settings, then env vars, then defaults.
+ *
+ * Resolution per field (provider, apiKey, model):
+ * 1. Org-level setting (if set)
+ * 2. Global DB setting (admin UI)
+ * 3. Environment variable / config
+ * 4. Default
  */
 const resolveAIModelInfo = (
   config: BotConfig,
-  db: DatabaseContext
+  db: DatabaseContext,
+  organizationId?: string
 ): ResultAsync<AIModelInfo, AppError> =>
-  RA.fromPromise(db.getAISettings(), (error) =>
-    createConfigError("Failed to load AI settings from database", error)
-  ).andThen((dbSettings) => {
-    const provider = dbSettings.provider ?? config.ai.provider;
-    const apiKey = dbSettings.apiKey ?? config.ai.apiKey;
-    const model = dbSettings.model ?? config.ai.model ?? undefined;
+  RA.fromPromise(
+    (async () => {
+      const globalSettings = await db.getAISettings();
+      if (!organizationId) {
+        return globalSettings;
+      }
+      const orgSettings = await db.getOrgAISettings(organizationId);
+      if (!orgSettings) {
+        return globalSettings;
+      }
+      // Merge: org fields override global fields when set
+      return {
+        provider: orgSettings.apiKey
+          ? (orgSettings.provider ?? globalSettings.provider)
+          : globalSettings.provider,
+        apiKey: orgSettings.apiKey ?? globalSettings.apiKey,
+        model: orgSettings.apiKey
+          ? (orgSettings.model ?? globalSettings.model)
+          : globalSettings.model,
+      };
+    })(),
+    (error) =>
+      createConfigError("Failed to load AI settings from database", error)
+  ).andThen((settings) => {
+    const provider = settings.provider ?? config.ai.provider;
+    const apiKey = settings.apiKey ?? config.ai.apiKey;
+    const model = settings.model ?? config.ai.model ?? undefined;
     const modelId = model ?? DEFAULT_MODELS[provider] ?? "unknown";
 
     const client = createAIClient(provider, apiKey, model);
@@ -132,8 +162,10 @@ export const createBot = (
     config,
     db,
     runtime,
-    getAIModel: () => resolveAIModelInfo(config, db).map((info) => info.model),
-    getAIModelInfo: () => resolveAIModelInfo(config, db),
+    getAIModel: (organizationId?: string) =>
+      resolveAIModelInfo(config, db, organizationId).map((info) => info.model),
+    getAIModelInfo: (organizationId?: string) =>
+      resolveAIModelInfo(config, db, organizationId),
     getGitHubClient: (teamId) => createGitHubClientForTeam(teamId, config, db),
     getJiraClient: (teamId, options) =>
       createJiraClientForTeam(teamId, config, db, options),

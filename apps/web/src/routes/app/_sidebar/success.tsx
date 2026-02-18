@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import z from "zod";
 
-export const Route = createFileRoute("/_authenticated/_sidebar/success")({
+export const Route = createFileRoute("/app/_sidebar/success")({
   component: SuccessPage,
   validateSearch: z.object({
     checkout_id: z.string().optional(),

@@ -28,6 +28,7 @@ export const createAgentSessionStore = (_db: DatabaseClient) => {
       slackChannelId: data.slackChannelId ?? null,
       slackThreadTs: data.slackThreadTs ?? null,
       slackUserId: data.slackUserId ?? null,
+      slackUserEmail: data.slackUserEmail ?? null,
       startedAt: data.startedAt,
     });
   };

@@ -112,6 +112,7 @@ export interface AgentSessionCreate {
   readonly slackChannelId?: string | undefined;
   readonly slackThreadTs?: string | undefined;
   readonly slackUserId?: string | undefined;
+  readonly slackUserEmail?: string | undefined;
   readonly startedAt: Date;
 }
 
@@ -198,4 +199,9 @@ export interface DatabaseContext {
     apiKey: string | null;
     model: string | null;
   }>;
+  getOrgAISettings: (organizationId: string) => Promise<{
+    provider: "openrouter" | "openai";
+    apiKey: string | null;
+    model: string | null;
+  } | null>;
 }

@@ -2,7 +2,7 @@ import { OrganizationView } from "@daveyplate/better-auth-ui";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute(
-  "/_authenticated/_sidebar/organization/$organizationView"
+  "/app/_sidebar/organization/$organizationView"
 )({
   component: RouteComponent,
 });

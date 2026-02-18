@@ -106,7 +106,7 @@ export function ThemeToggle() {
           <DropdownMenuContent align="end" side="right">
             <DropdownMenuRadioGroup
               onValueChange={(v) => handleThemeChange(v)}
-              value={theme}
+              value={theme ?? "system"}
             >
               {themes.map(({ value, label, icon: Icon }) => (
                 <DropdownMenuRadioItem

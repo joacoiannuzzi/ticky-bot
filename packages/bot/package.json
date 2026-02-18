@@ -29,7 +29,7 @@
     "ajv-formats": "^3.0.1",
     "drizzle-orm": "catalog:",
     "extended-markdown-adf-parser": "^2.4.0",
-    "jira.js": "^5.2.2",
+    "jira.js": "catalog:",
     "neverthrow": "catalog:",
     "ts-pattern": "catalog:",
     "zod": "catalog:"

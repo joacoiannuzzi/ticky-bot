@@ -114,7 +114,7 @@ export const startClockReactionInterval = (
   };
 
   // Wait the same interval before showing the first emoji
-  const timeoutId = globalThis.setTimeout(() => {
+  const timeoutId = setTimeout(() => {
     tick().catch((error) => {
       console.error("Failed to add initial loading reaction:", error);
     });

@@ -5,7 +5,7 @@
 
 import { generateTicketWithAgent } from "@bot/ai/ticket-creator-agent";
 import { postError, postMessage } from "@bot/slack/messages";
-import { getThreadContext } from "@bot/slack/threads";
+import { getThreadContext, getUserEmail } from "@bot/slack/threads";
 import {
   type AppError,
   createSlackError,
@@ -149,10 +149,11 @@ const handleTicketResult = (
 };
 
 const getValidatedAI = (
-  params: TicketRequestParams
+  params: TicketRequestParams,
+  organizationId?: string
 ): ResultAsync<AIModelInfo, AppError> =>
   params.bot
-    .getAIModelInfo()
+    .getAIModelInfo(organizationId)
     .mapErr((error) =>
       createSlackError(
         "AI is not configured. Please configure the AI provider in Admin Settings or set AI_API_KEY environment variable.",
@@ -182,20 +183,29 @@ const createSessionRecord = (
   sessionId: string,
   organizationId: string,
   aiInfo: AIModelInfo
-): ResultAsync<void, AppError> =>
-  ResultAsync.fromPromise(
-    params.bot.db.createAgentSession({
-      id: sessionId,
-      organizationId,
-      model: aiInfo.modelId,
-      provider: aiInfo.provider,
-      slackChannelId: params.event.channel,
-      slackThreadTs: params.event.ts,
-      slackUserId: params.event.user,
-      startedAt: new Date(),
-    }),
-    (error) => createSlackError("Failed to create agent session", error)
+): ResultAsync<void, AppError> => {
+  const userId = params.event.user;
+  const emailResult = userId
+    ? getUserEmail(params.client, userId)
+    : okAsync<string | undefined, never>(undefined);
+
+  return emailResult.andThen((slackUserEmail) =>
+    ResultAsync.fromPromise(
+      params.bot.db.createAgentSession({
+        id: sessionId,
+        organizationId,
+        model: aiInfo.modelId,
+        provider: aiInfo.provider,
+        slackChannelId: params.event.channel,
+        slackThreadTs: params.event.ts,
+        slackUserId: userId,
+        slackUserEmail,
+        startedAt: new Date(),
+      }),
+      (error) => createSlackError("Failed to create agent session", error)
+    )
   );
+};
 
 const runTicketWorkflow = (
   params: TicketRequestParams
@@ -203,9 +213,9 @@ const runTicketWorkflow = (
   const sessionId = crypto.randomUUID();
   const startTime = Date.now();
 
-  return getValidatedAI(params)
-    .andThen((aiInfo) =>
-      resolveOrganizationId(params).andThen((organizationId) =>
+  return resolveOrganizationId(params)
+    .andThen((organizationId) =>
+      getValidatedAI(params, organizationId).andThen((aiInfo) =>
         createSessionRecord(params, sessionId, organizationId, aiInfo).map(
           () => ({ aiInfo, organizationId })
         )

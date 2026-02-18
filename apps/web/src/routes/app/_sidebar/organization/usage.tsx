@@ -18,9 +18,7 @@ import {
 import { authClient } from "@/lib/auth-client";
 import type { SessionStatus } from "@/types/agent-sessions";
 
-export const Route = createFileRoute(
-  "/_authenticated/_sidebar/organization/usage"
-)({
+export const Route = createFileRoute("/app/_sidebar/organization/usage")({
   component: UsagePage,
 });
 

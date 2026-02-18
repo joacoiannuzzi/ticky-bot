@@ -1,26 +1,26 @@
 {
   "version": "7",
-  "dialect": "sqlite",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "6",
-      "when": 1770516302427,
-      "tag": "0000_concerned_mephisto",
+      "version": "7",
+      "when": 1771045941007,
+      "tag": "0000_confused_boom_boom",
       "breakpoints": true
     },
     {
       "idx": 1,
-      "version": "6",
-      "when": 1770525843906,
-      "tag": "0001_spicy_amazoness",
+      "version": "7",
+      "when": 1771058914278,
+      "tag": "0001_ambitious_bloodstorm",
       "breakpoints": true
     },
     {
       "idx": 2,
-      "version": "6",
-      "when": 1770693417736,
-      "tag": "0002_glorious_wrecking_crew",
+      "version": "7",
+      "when": 1771090871384,
+      "tag": "0002_sour_black_queen",
       "breakpoints": true
     }
   ]
