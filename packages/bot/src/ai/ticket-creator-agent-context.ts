@@ -14,7 +14,7 @@ export const createAgentContext = (thread: SlackThread) => {
     conversation: formatThreadMessages(thread),
     handleFilesRead,
     getFilesReadCount,
-    minimumFilesRead: 3,
+    minimumFilesRead: 1,
     requestPermalink: thread.requestPermalink ?? "Unavailable",
   };
 };

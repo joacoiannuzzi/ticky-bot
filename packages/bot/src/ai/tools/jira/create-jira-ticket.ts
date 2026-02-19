@@ -346,7 +346,7 @@ export function createJiraTicketTool(
 
 PREREQUISITES:
 1. Call getProjectMetadata FIRST to discover required fields, issue types, components, and epics for the target project
-2. Read at least 3 code files (via readFiles) before calling this tool
+2. Read at least 1 code file (via readFiles) before calling this tool
 3. Populate ALL required fields from the metadata — both system fields and custom fields
 
 TICKET QUALITY:

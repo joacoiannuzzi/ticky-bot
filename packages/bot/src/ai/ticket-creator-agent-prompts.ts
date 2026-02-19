@@ -28,7 +28,7 @@ WORKFLOW:
 1. Analyze the conversation — if unclear or insufficient context, use respondToSlack to ask for clarification
 2. Determine the target Jira project (explicit mention, repo context, or topic — ask via respondToSlack if ambiguous)
 3. Call getProjectMetadata for the target project to discover required fields and issue types
-4. Explore relevant repositories: listRepositoryFiles → searchRepository → readFiles (read ≥3 files total)
+4. Explore relevant repositories: listRepositoryFiles → searchRepository → readFiles (read ≥1 file; use summary mode first, then full mode for key files)
 5. Call createJiraTicket with ALL required fields from the metadata populated — see tool descriptions for field format details
 
 Keep tickets concise but comprehensive. Focus on actionable information.`;
