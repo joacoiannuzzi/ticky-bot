@@ -1,0 +1,1 @@
+ALTER TABLE "org_setting" ADD COLUMN "allow_custom_ai" boolean DEFAULT false NOT NULL;

@@ -1,14 +1,17 @@
-import { Octokit } from "@octokit/rest";
 import { ORPCError } from "@orpc/server";
-import { WebClient } from "@slack/web-api";
 import { db, schema } from "@ticky-bot/db";
 import { env } from "@ticky-bot/env/server";
-import { decrypt, encrypt } from "@ticky-bot/shared/crypto";
+import { encrypt } from "@ticky-bot/shared/crypto";
 import { and, eq } from "drizzle-orm";
-import { Version3Client } from "jira.js";
-import { err, ok, Result, ResultAsync } from "neverthrow";
-import { match } from "ts-pattern";
 import z from "zod";
+import {
+  apiKeyInputSchema,
+  createGitHubClient,
+  getEncryptedApiKeyData,
+  normalizeGitHubList,
+  safeDecryptToken,
+  withGitHubErrorHandling,
+} from "./organization-api-key-validators";
 
 const apiKeyProviderSchema = z.enum(["jira", "github", "slack"]);
 const aiProviderSchema = z.enum(["openrouter", "openai"]);
@@ -17,146 +20,6 @@ type ApiKeyProvider = "jira" | "github" | "slack";
 
 const isApiKeyProvider = (value: string): value is ApiKeyProvider =>
   value === "jira" || value === "github" || value === "slack";
-
-// Type guard helpers to extract error properties without type assertions
-const getErrorStatusCode = (error: unknown): number | undefined => {
-  if (
-    error instanceof Error &&
-    "status" in error &&
-    typeof error.status === "number"
-  ) {
-    return error.status;
-  }
-  return undefined;
-};
-
-const getErrorCode = (error: unknown): string | undefined => {
-  if (
-    error instanceof Error &&
-    "code" in error &&
-    typeof error.code === "string"
-  ) {
-    return error.code;
-  }
-  return undefined;
-};
-
-const jiraApiKeyInputSchema = z.object({
-  provider: z.literal("jira"),
-  host: z.string().url(),
-  email: z.string().email(),
-  apiKey: z.string().min(1),
-});
-
-const validateJiraCredentials = (
-  host: string,
-  email: string,
-  apiToken: string
-): ResultAsync<void, string> => {
-  const normalizedHost = host.endsWith("/") ? host.slice(0, -1) : host;
-
-  const jiraClient = new Version3Client({
-    host: normalizedHost,
-    authentication: {
-      basic: { email, apiToken },
-    },
-  });
-
-  return ResultAsync.fromPromise(
-    jiraClient.myself.getCurrentUser(),
-    (error: unknown) =>
-      match(getErrorStatusCode(error))
-        .with(401, () => "Invalid email or API token")
-        .with(403, () => "API token lacks required permissions")
-        .with(404, () => "Invalid Jira host URL")
-        .otherwise(
-          (status: number | undefined) =>
-            `Request failed with status ${status ?? "unknown"}`
-        )
-  ).andThen((currentUser) => {
-    if (currentUser.emailAddress?.toLowerCase() !== email.toLowerCase()) {
-      return err(
-        "Email does not match the Jira account associated with this API token"
-      );
-    }
-    return ok(undefined);
-  });
-};
-
-const githubApiKeyInputSchema = z.object({
-  provider: z.literal("github"),
-  apiKey: z.string().min(1),
-});
-
-interface GitHubUserInfo {
-  login: string;
-  userId: number;
-  email: string | null;
-}
-
-const fetchGitHubUserInfo = (
-  token: string
-): ResultAsync<GitHubUserInfo, string> => {
-  const octokit = new Octokit({ auth: token });
-
-  return ResultAsync.fromPromise(
-    octokit.users.getAuthenticated(),
-    (error: unknown) =>
-      match(getErrorStatusCode(error))
-        .with(401, () => "Invalid Personal Access Token")
-        .with(403, () => "Token lacks required permissions")
-        .otherwise(
-          (status: number | undefined) =>
-            `Request failed with status ${status ?? "unknown"}`
-        )
-  ).map((response) => ({
-    login: response.data.login,
-    userId: response.data.id,
-    email: response.data.email ?? null,
-  }));
-};
-
-const slackApiKeyInputSchema = z.object({
-  provider: z.literal("slack"),
-  botToken: z.string().min(1),
-});
-
-interface SlackBotInfo {
-  teamId: string;
-  teamName: string;
-  botUserId: string;
-}
-
-const fetchSlackBotInfo = (
-  botToken: string
-): ResultAsync<SlackBotInfo, string> => {
-  const slackClient = new WebClient(botToken);
-
-  return ResultAsync.fromPromise(slackClient.auth.test(), (error: unknown) =>
-    match(getErrorCode(error))
-      .with("invalid_auth", () => "Invalid bot token")
-      .with("token_revoked", () => "Token has been revoked")
-      .otherwise((code: string | undefined) => code ?? "Authentication failed")
-  ).andThen((authResult) => {
-    if (!authResult.ok) {
-      return err(authResult.error ?? "Authentication failed");
-    }
-    if (!(authResult.team_id && authResult.team && authResult.user_id)) {
-      return err("Missing required fields in Slack response");
-    }
-    return ok({
-      teamId: authResult.team_id,
-      teamName: authResult.team,
-      botUserId: authResult.user_id,
-    });
-  });
-};
-
-const apiKeyInputSchema = z.discriminatedUnion("provider", [
-  jiraApiKeyInputSchema,
-  githubApiKeyInputSchema,
-  slackApiKeyInputSchema,
-]);
 
 import { protectedProcedure, publicProcedure } from "../index";
 
@@ -175,6 +38,21 @@ const verifyOrgAdmin = async (userId: string, organizationId: string) => {
   }
 
   return memberRecord;
+};
+
+const requireCustomAIAllowed = async (
+  organizationId: string
+): Promise<void> => {
+  const settings = await db.query.orgSetting.findFirst({
+    where: eq(schema.orgSetting.organizationId, organizationId),
+  });
+
+  if (!settings?.allowCustomAI) {
+    throw new ORPCError("FORBIDDEN", {
+      message:
+        "Custom AI provider is not enabled for this organization. Contact an admin to enable it.",
+    });
+  }
 };
 
 const getGitHubOAuthToken = async (userId: string): Promise<string | null> => {
@@ -236,52 +114,6 @@ const getGitHubToken = async (
     message: "GitHub is not connected. Please connect via OAuth or API key.",
   });
 };
-
-const createGitHubClient = (token: string) =>
-  new Octokit({
-    auth: token,
-  });
-
-// Zod schema for GitHub error structure
-const githubErrorSchema = z.object({
-  status: z.number().optional(),
-  message: z.string().optional(),
-});
-
-const extractGitHubErrorInfo = (
-  error: unknown
-): { statusCode: number | undefined; message: string } => {
-  const parsed = githubErrorSchema.safeParse(error);
-  if (!parsed.success) {
-    return { statusCode: undefined, message: "GitHub request failed" };
-  }
-  return {
-    statusCode: parsed.data.status,
-    message: parsed.data.message ?? "GitHub request failed",
-  };
-};
-
-const withGitHubErrorHandling = async <T>(
-  action: () => Promise<T>
-): Promise<T> => {
-  const result = await ResultAsync.fromPromise(action(), (error) => error);
-
-  if (result.isErr()) {
-    const { statusCode, message } = extractGitHubErrorInfo(result.error);
-    throw new ORPCError(
-      statusCode === 401 || statusCode === 403 ? "UNAUTHORIZED" : "BAD_REQUEST",
-      { message }
-    );
-  }
-
-  return result.value;
-};
-
-const normalizeGitHubList = (entries: readonly string[]): readonly string[] =>
-  [...new Set(entries)].toSorted((a, b) => a.localeCompare(b));
-
-const safeDecryptToken = (token: string): string =>
-  Result.fromThrowable(decrypt, () => undefined)(token).unwrapOr(token);
 
 const stringArrayJsonSchema = z
   .string()
@@ -692,6 +524,7 @@ export const organizationRouter = {
         : null;
 
       return {
+        allowCustomAI: settings?.allowCustomAI ?? false,
         provider: aiProviderSchema
           .catch("openrouter")
           .parse(settings?.aiProvider),
@@ -711,6 +544,7 @@ export const organizationRouter = {
     )
     .handler(async ({ input, context }) => {
       await verifyOrgAdmin(context.session.user.id, input.organizationId);
+      await requireCustomAIAllowed(input.organizationId);
 
       const updateData = {
         ...(input.provider !== undefined && { aiProvider: input.provider }),
@@ -747,6 +581,7 @@ export const organizationRouter = {
     )
     .handler(async ({ input, context }) => {
       await verifyOrgAdmin(context.session.user.id, input.organizationId);
+      await requireCustomAIAllowed(input.organizationId);
 
       const updateData = {
         ...(input.apiKey && { aiApiKey: null }),
@@ -760,90 +595,4 @@ export const organizationRouter = {
 
       return { success: true };
     }),
-};
-
-interface SlackTeamInfo {
-  readonly teamId: string;
-  readonly teamName: string | null;
-  readonly botUserId: string | null;
-}
-
-interface EncryptedApiKeyData {
-  apiKey: string;
-  email: string | null;
-  host: string | null;
-  metadata: string | null;
-  /** Present only for Slack — raw team info for updating the organization */
-  slackTeamInfo?: SlackTeamInfo;
-}
-
-const getEncryptedApiKeyData = async (
-  apiKey: z.infer<typeof apiKeyInputSchema>
-): Promise<EncryptedApiKeyData> => {
-  if (apiKey.provider === "jira") {
-    // Validate credentials using the provided email
-    const validationResult = await validateJiraCredentials(
-      apiKey.host,
-      apiKey.email,
-      apiKey.apiKey
-    );
-
-    if (validationResult.isErr()) {
-      throw new ORPCError("BAD_REQUEST", {
-        message: `Invalid Jira credentials: ${validationResult.error}`,
-      });
-    }
-
-    return {
-      apiKey: encrypt(apiKey.apiKey),
-      email: encrypt(apiKey.email),
-      host: encrypt(apiKey.host),
-      metadata: null,
-    };
-  }
-
-  if (apiKey.provider === "github") {
-    // Validate credentials and fetch user info from GitHub API
-    const userInfoResult = await fetchGitHubUserInfo(apiKey.apiKey);
-
-    if (userInfoResult.isErr()) {
-      throw new ORPCError("BAD_REQUEST", {
-        message: `Invalid GitHub credentials: ${userInfoResult.error}`,
-      });
-    }
-
-    const { login, userId, email } = userInfoResult.value;
-
-    return {
-      apiKey: encrypt(apiKey.apiKey),
-      email: email ? encrypt(email) : null,
-      host: null,
-      metadata: encrypt(JSON.stringify({ login, userId })),
-    };
-  }
-
-  // slack - Validate credentials and fetch bot info from Slack API
-  const botInfoResult = await fetchSlackBotInfo(apiKey.botToken);
-
-  if (botInfoResult.isErr()) {
-    throw new ORPCError("BAD_REQUEST", {
-      message: `Invalid Slack credentials: ${botInfoResult.error}`,
-    });
-  }
-
-  const { teamId, teamName, botUserId } = botInfoResult.value;
-
-  return {
-    apiKey: encrypt(apiKey.botToken),
-    email: null,
-    host: null,
-    metadata: encrypt(
-      JSON.stringify({
-        teamId,
-        teamName,
-        botUserId,
-      })
-    ),
-    slackTeamInfo: { teamId, teamName, botUserId },
-  };
 };

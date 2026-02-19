@@ -34,14 +34,28 @@ export const normalizeAccounts = (accounts: unknown): ProviderAccount[] => {
 const buildDetails = (...items: Array<DetailItem | null>) =>
   items.filter((item): item is DetailItem => item !== null);
 
-export const buildSlackDetails = (params: {
+export const buildSlackUserDetails = (params: {
+  userEmail: string | undefined;
+  account: ProviderAccount | undefined;
+}) =>
+  buildDetails(
+    params.userEmail
+      ? { label: "Account email", value: params.userEmail }
+      : null,
+    params.account?.accountId
+      ? { label: "Slack user ID", value: params.account.accountId }
+      : null,
+    params.account?.scopes?.length
+      ? { label: "Slack scopes", value: params.account.scopes.join(", ") }
+      : null
+  );
+
+export const buildSlackOrgDetails = (params: {
   organization: {
     slackTeamId: string | null;
     slackTeamName: string | null;
     slackBotUserId?: string | null;
   } | null;
-  userEmail: string | undefined;
-  account: ProviderAccount | undefined;
 }) =>
   buildDetails(
     params.organization?.slackTeamName
@@ -52,15 +66,6 @@ export const buildSlackDetails = (params: {
       : null,
     params.organization?.slackBotUserId
       ? { label: "Bot user ID", value: params.organization.slackBotUserId }
-      : null,
-    params.userEmail
-      ? { label: "Account email", value: params.userEmail }
-      : null,
-    params.account?.accountId
-      ? { label: "Slack user ID", value: params.account.accountId }
-      : null,
-    params.account?.scopes?.length
-      ? { label: "Slack scopes", value: params.account.scopes.join(", ") }
       : null
   );
 

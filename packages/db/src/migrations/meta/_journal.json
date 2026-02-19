@@ -22,6 +22,13 @@
       "when": 1771090871384,
       "tag": "0002_sour_black_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1771506244700,
+      "tag": "0003_pale_imperial_guard",
+      "breakpoints": true
     }
   ]
 }

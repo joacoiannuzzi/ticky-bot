@@ -7,12 +7,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DurationTrendChart } from "@/components/usage/duration-trend-chart";
 import { NoOrganization } from "@/components/usage/no-organization";
 import { SessionsCard } from "@/components/usage/sessions-card";
+import { SessionsOverTimeChart } from "@/components/usage/sessions-over-time-chart";
+import { StatusDistributionChart } from "@/components/usage/status-distribution-chart";
+import { TopUsersTable } from "@/components/usage/top-users-table";
 import { UsageSummaryCards } from "@/components/usage/usage-summary-cards";
 import {
-  useDeleteSession,
+  useAnalyticsOverview,
+  useDurationTrend,
   useSessions,
+  useTopUsers,
   useUsageSummary,
 } from "@/hooks/use-agent-sessions";
 import { authClient } from "@/lib/auth-client";
@@ -31,11 +38,9 @@ function UsagePage() {
 
   const summary = useUsageSummary(activeOrgId, daysFilter);
   const sessions = useSessions(activeOrgId, statusFilter);
-  const deleteMutation = useDeleteSession(
-    activeOrgId,
-    statusFilter,
-    daysFilter
-  );
+  const analyticsOverview = useAnalyticsOverview(activeOrgId, daysFilter);
+  const topUsers = useTopUsers(activeOrgId, daysFilter);
+  const durationTrend = useDurationTrend(activeOrgId, daysFilter);
 
   if (!activeOrgId) {
     return <NoOrganization />;
@@ -49,7 +54,7 @@ function UsagePage() {
         <div>
           <h1 className="font-bold text-2xl">AI Agent Usage</h1>
           <p className="text-muted-foreground">
-            Monitor AI agent sessions, token usage, and costs
+            Monitor AI agent sessions and activity
           </p>
         </div>
         <Select
@@ -74,11 +79,41 @@ function UsagePage() {
         </div>
       ) : (
         <>
-          <UsageSummaryCards data={summary.data} days={daysFilter} />
+          <UsageSummaryCards
+            analytics={analyticsOverview.data}
+            data={summary.data}
+            days={daysFilter}
+          />
+
+          <Tabs className="mb-6" defaultValue="overview">
+            <TabsList>
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+              <TabsTrigger value="users">Users</TabsTrigger>
+              <TabsTrigger value="trends">Trends</TabsTrigger>
+            </TabsList>
+            <TabsContent className="mt-4" value="overview">
+              <div className="grid gap-4 md:grid-cols-2">
+                <SessionsOverTimeChart
+                  data={analyticsOverview.data?.sessionsOverTime}
+                />
+                <StatusDistributionChart
+                  data={analyticsOverview.data?.statusDistribution}
+                />
+              </div>
+            </TabsContent>
+            <TabsContent className="mt-4" value="users">
+              <TopUsersTable data={topUsers.data?.topUsers} />
+            </TabsContent>
+            <TabsContent className="mt-4" value="trends">
+              <DurationTrendChart data={durationTrend.data?.durationTrend} />
+            </TabsContent>
+          </Tabs>
+
           <SessionsCard
-            deleteMutation={deleteMutation}
+            jiraHost={sessions.data?.jiraHost}
             onStatusFilterChange={setStatusFilter}
             sessions={sessions.data?.sessions ?? []}
+            slackTeamId={sessions.data?.slackTeamId}
             statusFilter={statusFilter}
             total={sessions.data?.total ?? 0}
           />
