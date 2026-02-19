@@ -17,7 +17,6 @@ import { Route as AuthAuthViewRouteImport } from './routes/auth/$authView'
 import { Route as AppSidebarRouteRouteImport } from './routes/app/_sidebar/route'
 import { Route as AppSidebarIndexRouteImport } from './routes/app/_sidebar/index'
 import { Route as AppSidebarTodosRouteImport } from './routes/app/_sidebar/todos'
-import { Route as AppSidebarSuccessRouteImport } from './routes/app/_sidebar/success'
 import { Route as AppSidebarIntegrationsRouteImport } from './routes/app/_sidebar/integrations'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
 import { Route as ApiBotInstallerCallbackRouteImport } from './routes/api/bot-installer/callback'
@@ -68,11 +67,6 @@ const AppSidebarIndexRoute = AppSidebarIndexRouteImport.update({
 const AppSidebarTodosRoute = AppSidebarTodosRouteImport.update({
   id: '/todos',
   path: '/todos',
-  getParentRoute: () => AppSidebarRouteRoute,
-} as any)
-const AppSidebarSuccessRoute = AppSidebarSuccessRouteImport.update({
-  id: '/success',
-  path: '/success',
   getParentRoute: () => AppSidebarRouteRoute,
 } as any)
 const AppSidebarIntegrationsRoute = AppSidebarIntegrationsRouteImport.update({
@@ -152,7 +146,6 @@ export interface FileRoutesByFullPath {
   '/api/bot-installer/callback': typeof ApiBotInstallerCallbackRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/app/integrations': typeof AppSidebarIntegrationsRoute
-  '/app/success': typeof AppSidebarSuccessRoute
   '/app/todos': typeof AppSidebarTodosRoute
   '/app/': typeof AppSidebarIndexRoute
   '/app/account/$accountView': typeof AppSidebarAccountAccountViewRoute
@@ -174,7 +167,6 @@ export interface FileRoutesByTo {
   '/api/bot-installer/callback': typeof ApiBotInstallerCallbackRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/app/integrations': typeof AppSidebarIntegrationsRoute
-  '/app/success': typeof AppSidebarSuccessRoute
   '/app/todos': typeof AppSidebarTodosRoute
   '/app/account/$accountView': typeof AppSidebarAccountAccountViewRoute
   '/app/admin/directory': typeof AppSidebarAdminDirectoryRoute
@@ -197,7 +189,6 @@ export interface FileRoutesById {
   '/api/bot-installer/callback': typeof ApiBotInstallerCallbackRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/app/_sidebar/integrations': typeof AppSidebarIntegrationsRoute
-  '/app/_sidebar/success': typeof AppSidebarSuccessRoute
   '/app/_sidebar/todos': typeof AppSidebarTodosRoute
   '/app/_sidebar/': typeof AppSidebarIndexRoute
   '/app/_sidebar/account/$accountView': typeof AppSidebarAccountAccountViewRoute
@@ -221,7 +212,6 @@ export interface FileRouteTypes {
     | '/api/bot-installer/callback'
     | '/api/rpc/$'
     | '/app/integrations'
-    | '/app/success'
     | '/app/todos'
     | '/app/'
     | '/app/account/$accountView'
@@ -243,7 +233,6 @@ export interface FileRouteTypes {
     | '/api/bot-installer/callback'
     | '/api/rpc/$'
     | '/app/integrations'
-    | '/app/success'
     | '/app/todos'
     | '/app/account/$accountView'
     | '/app/admin/directory'
@@ -265,7 +254,6 @@ export interface FileRouteTypes {
     | '/api/bot-installer/callback'
     | '/api/rpc/$'
     | '/app/_sidebar/integrations'
-    | '/app/_sidebar/success'
     | '/app/_sidebar/todos'
     | '/app/_sidebar/'
     | '/app/_sidebar/account/$accountView'
@@ -343,13 +331,6 @@ declare module '@tanstack/react-router' {
       path: '/todos'
       fullPath: '/app/todos'
       preLoaderRoute: typeof AppSidebarTodosRouteImport
-      parentRoute: typeof AppSidebarRouteRoute
-    }
-    '/app/_sidebar/success': {
-      id: '/app/_sidebar/success'
-      path: '/success'
-      fullPath: '/app/success'
-      preLoaderRoute: typeof AppSidebarSuccessRouteImport
       parentRoute: typeof AppSidebarRouteRoute
     }
     '/app/_sidebar/integrations': {
@@ -457,7 +438,6 @@ const AppSidebarAdminRouteRouteWithChildren =
 interface AppSidebarRouteRouteChildren {
   AppSidebarAdminRouteRoute: typeof AppSidebarAdminRouteRouteWithChildren
   AppSidebarIntegrationsRoute: typeof AppSidebarIntegrationsRoute
-  AppSidebarSuccessRoute: typeof AppSidebarSuccessRoute
   AppSidebarTodosRoute: typeof AppSidebarTodosRoute
   AppSidebarIndexRoute: typeof AppSidebarIndexRoute
   AppSidebarAccountAccountViewRoute: typeof AppSidebarAccountAccountViewRoute
@@ -469,7 +449,6 @@ interface AppSidebarRouteRouteChildren {
 const AppSidebarRouteRouteChildren: AppSidebarRouteRouteChildren = {
   AppSidebarAdminRouteRoute: AppSidebarAdminRouteRouteWithChildren,
   AppSidebarIntegrationsRoute: AppSidebarIntegrationsRoute,
-  AppSidebarSuccessRoute: AppSidebarSuccessRoute,
   AppSidebarTodosRoute: AppSidebarTodosRoute,
   AppSidebarIndexRoute: AppSidebarIndexRoute,
   AppSidebarAccountAccountViewRoute: AppSidebarAccountAccountViewRoute,

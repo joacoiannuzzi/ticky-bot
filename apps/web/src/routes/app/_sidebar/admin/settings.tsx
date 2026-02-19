@@ -36,7 +36,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { client, orpc, queryClient } from "@/utils/orpc";
-import { AISettingsCard } from "./admin-settings-cards";
+import { AISettingsCard } from "../../../../components/admin-settings-cards";
 
 export const Route = createFileRoute("/app/_sidebar/admin/settings")({
   component: AdminSettingsPage,
