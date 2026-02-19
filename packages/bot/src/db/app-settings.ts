@@ -74,8 +74,12 @@ export const createAppSettingsStore = (db: DBClient): AppSettingsStore => {
       const settings = await db.query.orgSetting.findFirst({
         where: eq(schema.orgSetting.organizationId, organizationId),
       });
+      // Return null if custom AI is not enabled for this org
+      if (!settings?.allowCustomAI) {
+        return null;
+      }
       // Return null if the org has no AI settings at all
-      if (!(settings?.aiApiKey || settings?.aiProvider || settings?.aiModel)) {
+      if (!(settings.aiApiKey || settings.aiProvider || settings.aiModel)) {
         return null;
       }
       return {

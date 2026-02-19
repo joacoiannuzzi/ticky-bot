@@ -1,7 +1,38 @@
 import { ORPCError } from "@orpc/server";
 import { db, schema } from "@ticky-bot/db";
+import { env } from "@ticky-bot/env/server";
+import { decrypt } from "@ticky-bot/shared/crypto";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { Result } from "neverthrow";
 import z from "zod";
+
+const safeDecrypt = (value: string): string | null =>
+  Result.fromThrowable(decrypt, () => undefined)(value).unwrapOr(null);
+
+/**
+ * Resolve the Jira host URL for an organization.
+ * Checks the encrypted `organizationApiKey` (provider="jira") first,
+ * then falls back to the `JIRA_HOST` env variable.
+ */
+export async function getJiraHostForOrg(
+  organizationId: string
+): Promise<string | null> {
+  const apiKey = await db.query.organizationApiKey.findFirst({
+    where: and(
+      eq(schema.organizationApiKey.organizationId, organizationId),
+      eq(schema.organizationApiKey.provider, "jira")
+    ),
+  });
+
+  if (apiKey?.host) {
+    const host = safeDecrypt(apiKey.host);
+    if (host) {
+      return host;
+    }
+  }
+
+  return env.JIRA_HOST ?? null;
+}
 
 const ticketKeysSchema = z.array(z.string());
 
@@ -17,7 +48,7 @@ const safeJsonParse = (text: string): unknown => {
  * Parse ticket keys from the DB text column.
  * Handles both JSON arrays (new format) and plain strings (legacy single key).
  */
-function parseTicketKeys(raw: string | null): readonly string[] {
+export function parseTicketKeys(raw: string | null): readonly string[] {
   if (!raw) {
     return [];
   }
@@ -77,7 +108,7 @@ export const agentSessionsRouter = {
         ...(input.status ? [eq(agentSession.status, input.status)] : []),
       ];
 
-      const [sessions, countResult] = await Promise.all([
+      const [sessions, countResult, jiraHost, org] = await Promise.all([
         db.query.agentSession.findMany({
           where: and(...conditions),
           orderBy: [desc(agentSession.startedAt)],
@@ -88,6 +119,11 @@ export const agentSessionsRouter = {
           .select({ count: sql<number>`count(*)` })
           .from(agentSession)
           .where(and(...conditions)),
+        getJiraHostForOrg(input.organizationId),
+        db.query.organization.findFirst({
+          where: eq(schema.organization.id, input.organizationId),
+          columns: { slackTeamId: true },
+        }),
       ]);
 
       const total = countResult[0]?.count ?? 0;
@@ -96,20 +132,12 @@ export const agentSessionsRouter = {
         sessions: sessions.map((session) => ({
           id: session.id,
           status: session.status,
-          model: session.model,
-          provider: session.provider,
-          promptTokens: session.promptTokens,
-          completionTokens: session.completionTokens,
-          totalTokens: session.totalTokens,
-          costMicrocents: session.costMicrocents,
           durationMs: session.durationMs,
           stepCount: session.stepCount,
-          slackChannelId: session.slackChannelId,
-          slackThreadTs: session.slackThreadTs,
-          slackUserId: session.slackUserId,
           slackUserEmail: session.slackUserEmail,
           ticketKeys: parseTicketKeys(session.ticketKeys),
-          toolUsage: session.toolUsage,
+          slackChannelId: session.slackChannelId,
+          slackThreadTs: session.slackThreadTs,
           errorMessage: session.errorMessage,
           startedAt: session.startedAt,
           completedAt: session.completedAt,
@@ -117,6 +145,8 @@ export const agentSessionsRouter = {
         total,
         limit: input.limit,
         offset: input.offset,
+        jiraHost,
+        slackTeamId: org?.slackTeamId ?? null,
       };
     }),
 
@@ -138,10 +168,6 @@ export const agentSessionsRouter = {
           completedSessions: sql<number>`sum(case when ${agentSession.status} = 'completed' then 1 else 0 end)`,
           failedSessions: sql<number>`sum(case when ${agentSession.status} = 'failed' then 1 else 0 end)`,
           cancelledSessions: sql<number>`sum(case when ${agentSession.status} = 'cancelled' then 1 else 0 end)`,
-          totalPromptTokens: sql<number>`coalesce(sum(${agentSession.promptTokens}), 0)`,
-          totalCompletionTokens: sql<number>`coalesce(sum(${agentSession.completionTokens}), 0)`,
-          totalTokens: sql<number>`coalesce(sum(${agentSession.totalTokens}), 0)`,
-          totalCostMicrocents: sql<number>`coalesce(sum(${agentSession.costMicrocents}), 0)`,
           avgDurationMs: sql<number>`coalesce(avg(${agentSession.durationMs}), 0)`,
           totalSteps: sql<number>`coalesce(sum(${agentSession.stepCount}), 0)`,
         })
@@ -160,35 +186,221 @@ export const agentSessionsRouter = {
         completedSessions: summary?.completedSessions ?? 0,
         failedSessions: summary?.failedSessions ?? 0,
         cancelledSessions: summary?.cancelledSessions ?? 0,
-        totalPromptTokens: summary?.totalPromptTokens ?? 0,
-        totalCompletionTokens: summary?.totalCompletionTokens ?? 0,
-        totalTokens: summary?.totalTokens ?? 0,
-        totalCostMicrocents: summary?.totalCostMicrocents ?? 0,
         avgDurationMs: Math.round(summary?.avgDurationMs ?? 0),
         totalSteps: summary?.totalSteps ?? 0,
         days: input.days,
       };
     }),
 
-  deleteSession: protectedProcedure
+  getAnalyticsOverview: protectedProcedure
     .input(
       z.object({
         organizationId: z.string(),
-        sessionId: z.string(),
+        days: z.number().min(1).max(365).default(30),
       })
     )
     .handler(async ({ input, context }) => {
       await verifyOrgMember(context.session.user.id, input.organizationId);
 
-      await db
-        .delete(agentSession)
+      const sinceDate = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+      const orgCondition = eq(
+        agentSession.organizationId,
+        input.organizationId
+      );
+      const dateCondition = gte(agentSession.startedAt, sinceDate);
+      const baseWhere = and(orgCondition, dateCondition);
+
+      const [sessionsOverTime, statusDistribution, overallStats, ticketResult] =
+        await Promise.all([
+          querySessionsOverTime(baseWhere),
+          queryStatusDistribution(baseWhere),
+          queryOverallStats(baseWhere),
+          queryTicketsTouched(baseWhere),
+        ]);
+
+      const total = overallStats?.totalSessions ?? 0;
+      const completed = overallStats?.completedSessions ?? 0;
+
+      return {
+        sessionsOverTime,
+        statusDistribution,
+        successRate: total > 0 ? completed / total : 0,
+        activeUsers: overallStats?.activeUsers ?? 0,
+        ticketsTouched: ticketResult,
+      };
+    }),
+
+  getTopUsers: protectedProcedure
+    .input(
+      z.object({
+        organizationId: z.string(),
+        days: z.number().min(1).max(365).default(30),
+        limit: z.number().min(1).max(50).default(10),
+      })
+    )
+    .handler(async ({ input, context }) => {
+      await verifyOrgMember(context.session.user.id, input.organizationId);
+
+      const sinceDate = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+
+      const topUsers = await db
+        .select({
+          email: agentSession.slackUserEmail,
+          sessionCount: sql<number>`count(*)`,
+          completedCount: sql<number>`sum(case when ${agentSession.status} = 'completed' then 1 else 0 end)`,
+          avgDurationMs: sql<number>`coalesce(avg(${agentSession.durationMs}), 0)`,
+        })
+        .from(agentSession)
         .where(
           and(
-            eq(agentSession.id, input.sessionId),
-            eq(agentSession.organizationId, input.organizationId)
+            eq(agentSession.organizationId, input.organizationId),
+            gte(agentSession.startedAt, sinceDate),
+            sql`${agentSession.slackUserEmail} is not null`
           )
-        );
+        )
+        .groupBy(agentSession.slackUserEmail)
+        .orderBy(sql`count(*) desc`)
+        .limit(input.limit);
 
-      return { success: true };
+      return {
+        topUsers: topUsers.map((u) => ({
+          email: u.email ?? "",
+          sessionCount: u.sessionCount,
+          completedCount: u.completedCount,
+          avgDurationMs: Math.round(u.avgDurationMs),
+        })),
+      };
     }),
+
+  getDurationTrend: protectedProcedure
+    .input(
+      z.object({
+        organizationId: z.string(),
+        days: z.number().min(1).max(365).default(30),
+      })
+    )
+    .handler(async ({ input, context }) => {
+      await verifyOrgMember(context.session.user.id, input.organizationId);
+
+      const sinceDate = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+
+      const durationTrend = await db
+        .select({
+          date: sql<string>`date_trunc('day', ${agentSession.startedAt})::date::text`,
+          avgDurationMs: sql<number>`coalesce(avg(${agentSession.durationMs}), 0)`,
+          sessionCount: sql<number>`count(*)`,
+        })
+        .from(agentSession)
+        .where(
+          and(
+            eq(agentSession.organizationId, input.organizationId),
+            gte(agentSession.startedAt, sinceDate)
+          )
+        )
+        .groupBy(sql`date_trunc('day', ${agentSession.startedAt})`)
+        .orderBy(sql`date_trunc('day', ${agentSession.startedAt})`);
+
+      return {
+        durationTrend: durationTrend.map((d) => ({
+          date: d.date,
+          avgDurationMs: Math.round(d.avgDurationMs),
+          sessionCount: d.sessionCount,
+        })),
+      };
+    }),
+};
+
+// ── Shared query helpers ──────────────────────────────────────────────
+
+const querySessionsOverTime = async (
+  baseWhere: ReturnType<typeof and>
+): Promise<
+  readonly {
+    readonly date: string;
+    readonly total: number;
+    readonly completed: number;
+    readonly failed: number;
+    readonly cancelled: number;
+  }[]
+> => {
+  const rows = await db
+    .select({
+      date: sql<string>`date_trunc('day', ${agentSession.startedAt})::date::text`,
+      total: sql<number>`count(*)`,
+      completed: sql<number>`sum(case when ${agentSession.status} = 'completed' then 1 else 0 end)`,
+      failed: sql<number>`sum(case when ${agentSession.status} = 'failed' then 1 else 0 end)`,
+      cancelled: sql<number>`sum(case when ${agentSession.status} = 'cancelled' then 1 else 0 end)`,
+    })
+    .from(agentSession)
+    .where(baseWhere)
+    .groupBy(sql`date_trunc('day', ${agentSession.startedAt})`)
+    .orderBy(sql`date_trunc('day', ${agentSession.startedAt})`);
+
+  return rows;
+};
+
+const queryStatusDistribution = async (
+  baseWhere: ReturnType<typeof and>
+): Promise<readonly { readonly status: string; readonly count: number }[]> => {
+  const rows = await db
+    .select({
+      status: agentSession.status,
+      count: sql<number>`count(*)`,
+    })
+    .from(agentSession)
+    .where(baseWhere)
+    .groupBy(agentSession.status);
+
+  return rows;
+};
+
+const queryOverallStats = async (
+  baseWhere: ReturnType<typeof and>
+): Promise<{
+  readonly totalSessions: number;
+  readonly completedSessions: number;
+  readonly activeUsers: number;
+} | null> => {
+  const result = await db
+    .select({
+      totalSessions: sql<number>`count(*)`,
+      completedSessions: sql<number>`sum(case when ${agentSession.status} = 'completed' then 1 else 0 end)`,
+      activeUsers: sql<number>`count(distinct ${agentSession.slackUserEmail})`,
+    })
+    .from(agentSession)
+    .where(baseWhere);
+
+  return result[0] ?? null;
+};
+
+const queryTicketsTouched = async (
+  baseWhere: ReturnType<typeof and>
+): Promise<number> => {
+  // Count distinct ticket keys from JSON array entries
+  const jsonResult = await db
+    .select({
+      count: sql<number>`count(distinct val)`,
+    })
+    .from(agentSession)
+    .where(and(baseWhere, sql`${agentSession.ticketKeys} like '[%'`))
+    .innerJoin(
+      sql`lateral jsonb_array_elements_text(${agentSession.ticketKeys}::jsonb) as val`,
+      sql`true`
+    );
+
+  // Count distinct legacy plain string ticket keys
+  const legacyResult = await db
+    .select({
+      count: sql<number>`count(distinct ${agentSession.ticketKeys})`,
+    })
+    .from(agentSession)
+    .where(
+      and(
+        baseWhere,
+        sql`${agentSession.ticketKeys} is not null`,
+        sql`${agentSession.ticketKeys} not like '[%'`
+      )
+    );
+
+  return (jsonResult[0]?.count ?? 0) + (legacyResult[0]?.count ?? 0);
 };

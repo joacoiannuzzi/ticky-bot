@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import {
+  boolean,
   index,
   integer,
   pgTable,
@@ -19,6 +20,7 @@ export const orgSetting = pgTable("org_setting", {
   aiProvider: text("ai_provider"), // "openrouter" | "openai"
   aiApiKey: text("ai_api_key"), // Encrypted at application level
   aiModel: text("ai_model"),
+  allowCustomAI: boolean("allow_custom_ai").default(false).notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true })
     .defaultNow()
     .$onUpdate(() => new Date())

@@ -1,5 +1,12 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { BarChart3, type LucideIcon, Settings, Shield } from "lucide-react";
+import {
+  BarChart3,
+  type LucideIcon,
+  Plug,
+  Settings,
+  Shield,
+  Users,
+} from "lucide-react";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -15,18 +22,24 @@ type NavItemUrl = FileRouteTypes["to"];
 interface NavItem {
   titleKey: string;
   url: NavItemUrl;
+  hash?: string;
   icon: LucideIcon;
 }
 
 const items: NavItem[] = [
   {
-    titleKey: "Usage",
-    url: "/app/organization/usage",
-    icon: BarChart3,
+    titleKey: "Integrations",
+    url: "/app/integrations",
+    icon: Plug,
   },
 ];
 
 const orgAdminItems: NavItem[] = [
+  {
+    titleKey: "Usage",
+    url: "/app/organization/usage",
+    icon: BarChart3,
+  },
   {
     titleKey: "Configuration",
     url: "/app/organization/config",
@@ -36,23 +49,37 @@ const orgAdminItems: NavItem[] = [
 
 const adminItems: NavItem[] = [
   {
+    titleKey: "Usage",
+    url: "/app/admin/usage",
+    icon: BarChart3,
+  },
+  {
     titleKey: "Settings",
     url: "/app/admin/settings",
     icon: Shield,
+  },
+  {
+    titleKey: "Users & Orgs",
+    url: "/app/admin/directory",
+    icon: Users,
   },
 ];
 
 function NavItems({ navItems }: { readonly navItems: NavItem[] }) {
   const location = useLocation();
   const currentPath = location.pathname;
+  const currentHash = location.hash;
 
   return (
     <SidebarMenu className="flex flex-col gap-1">
       {navItems.map((item) => {
         const title = item.titleKey;
-        const isActive =
+        const pathMatches =
           currentPath === item.url ||
           (item.url !== "/" && currentPath.startsWith(`${item.url}/`));
+        const hashMatches = item.hash ? currentHash === `#${item.hash}` : true;
+        const isActive = pathMatches && hashMatches;
+
         return (
           <SidebarMenuItem className="p-0" key={item.titleKey}>
             <SidebarMenuButton
@@ -63,6 +90,7 @@ function NavItems({ navItems }: { readonly navItems: NavItem[] }) {
             >
               <Link
                 className="flex w-full flex-row items-center gap-2 p-2"
+                {...(item.hash ? { hash: item.hash } : {})}
                 to={item.url}
               >
                 <item.icon />

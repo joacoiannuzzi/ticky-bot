@@ -1,377 +1,27 @@
-import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  Github,
-  Link2,
-  Settings,
-  Settings2,
-  Slack,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
-import { ResultAsync } from "neverthrow";
-import { useMemo, useState } from "react";
+import { Github, Link2, Settings, Slack } from "lucide-react";
+import { useMemo } from "react";
 import { toast } from "sonner";
-import z from "zod";
 import { IntegrationCard } from "@/components/integration-card";
+import { OrgAISettingsCard } from "@/components/org-ai-settings";
 import { GitHubRepositoryAccess } from "@/components/repository-access-card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { authClient } from "@/lib/auth-client";
-import { getErrorMessage } from "@/lib/utils";
 import {
   buildGithubDetails,
   buildJiraDetails,
-  buildSlackDetails,
+  buildSlackOrgDetails,
   getSlackInstallLabel,
   normalizeAccounts,
 } from "@/utils/config-helpers";
-import { client, orpc, queryClient } from "@/utils/orpc";
+import { orpc } from "@/utils/orpc";
 
 type ApiKeyProvider = "jira" | "github" | "slack";
 type ApiKeySource = "database" | "env" | "none";
 
 const isApiKeySource = (value: unknown): value is ApiKeySource =>
   value === "database" || value === "env" || value === "none";
-
-const withLoadingState = <T,>(
-  operation: () => Promise<T>,
-  setLoading: (value: boolean) => void,
-  errorMessage: string
-): Promise<T | undefined> => {
-  setLoading(true);
-  return ResultAsync.fromPromise(
-    operation(),
-    (error) => new Error(getErrorMessage(error, errorMessage))
-  )
-    .match(
-      (result) => result,
-      (error) => {
-        toast.error(error.message);
-        return undefined;
-      }
-    )
-    .finally(() => setLoading(false));
-};
-
-const AI_PROVIDERS = [
-  { value: "openrouter", label: "OpenRouter", placeholder: "sk-or-..." },
-  { value: "openai", label: "OpenAI", placeholder: "sk-..." },
-] as const;
-
-type AIProviderValue = (typeof AI_PROVIDERS)[number]["value"];
-
-const isAIProvider = (value: string): value is AIProviderValue =>
-  AI_PROVIDERS.some((p) => p.value === value);
-
-function OrgAISettingsForm({
-  onSuccess,
-  currentProvider,
-  currentModel,
-  organizationId,
-}: {
-  onSuccess: () => void;
-  currentProvider: string;
-  currentModel: string | null;
-  organizationId: string;
-}) {
-  const [selectedProvider, setSelectedProvider] = useState(currentProvider);
-
-  const mutation = useMutation({
-    mutationFn: (value: { provider: string; apiKey: string; model: string }) =>
-      client.organization.setAISettings({
-        organizationId,
-        ...(value.provider && isAIProvider(value.provider)
-          ? { provider: value.provider }
-          : {}),
-        ...(value.apiKey ? { apiKey: value.apiKey } : {}),
-        ...(value.model ? { model: value.model } : {}),
-      }),
-    onSuccess: () => {
-      toast.success("AI settings saved successfully");
-      onSuccess();
-    },
-    onError: (error) => {
-      toast.error(`Failed to save settings: ${error.message}`);
-    },
-  });
-
-  const form = useForm({
-    defaultValues: {
-      provider: currentProvider,
-      apiKey: "",
-      model: currentModel ?? "",
-    },
-    onSubmit: async ({ value }) => {
-      if (!(value.provider || value.apiKey || value.model)) {
-        toast.error("Please provide at least one value");
-        return;
-      }
-      await mutation.mutateAsync(value).catch(() => undefined);
-    },
-    validators: {
-      onSubmit: z.object({
-        provider: z.string(),
-        apiKey: z.string(),
-        model: z.string(),
-      }),
-    },
-  });
-
-  const providerInfo = AI_PROVIDERS.find((p) => p.value === selectedProvider);
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        form.handleSubmit();
-      }}
-    >
-      <form.Field name="provider">
-        {(field) => (
-          <div className="space-y-2">
-            <Label htmlFor={field.name}>Provider</Label>
-            <Select
-              onValueChange={(value) => {
-                field.handleChange(value);
-                setSelectedProvider(value);
-                form.setFieldValue("model", "");
-              }}
-              value={field.state.value}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select a provider" />
-              </SelectTrigger>
-              <SelectContent>
-                {AI_PROVIDERS.map((provider) => (
-                  <SelectItem key={provider.value} value={provider.value}>
-                    {provider.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-      </form.Field>
-
-      <form.Field name="apiKey">
-        {(field) => (
-          <div className="space-y-2">
-            <Label htmlFor={field.name}>API Key</Label>
-            <Input
-              id={field.name}
-              name={field.name}
-              onBlur={field.handleBlur}
-              onChange={(e) => field.handleChange(e.target.value)}
-              placeholder={providerInfo?.placeholder ?? "Enter API key"}
-              type="password"
-              value={field.state.value}
-            />
-            <p className="text-muted-foreground text-xs">
-              {selectedProvider === "openrouter"
-                ? "Get your API key from openrouter.ai/keys"
-                : "Get your API key from platform.openai.com/api-keys"}
-            </p>
-          </div>
-        )}
-      </form.Field>
-
-      <form.Field name="model">
-        {(field) => (
-          <div className="space-y-2">
-            <Label htmlFor={field.name}>Model</Label>
-            <Input
-              id={field.name}
-              name={field.name}
-              onBlur={field.handleBlur}
-              onChange={(e) => field.handleChange(e.target.value)}
-              placeholder="Model name (e.g., openai/gpt-4o)"
-              value={field.state.value}
-            />
-          </div>
-        )}
-      </form.Field>
-
-      <form.Subscribe>
-        {(state) => (
-          <DialogFooter>
-            <Button
-              className="w-full"
-              disabled={!state.canSubmit || state.isSubmitting}
-              type="submit"
-            >
-              {state.isSubmitting ? "Saving..." : "Save Settings"}
-            </Button>
-          </DialogFooter>
-        )}
-      </form.Subscribe>
-    </form>
-  );
-}
-
-function OrgAISettingsCard({ organizationId }: { organizationId: string }) {
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const aiSettings = useQuery({
-    ...orpc.organization.getAISettings.queryOptions({
-      input: { organizationId },
-    }),
-    enabled: Boolean(organizationId),
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: () =>
-      client.organization.deleteAISettings({
-        organizationId,
-        apiKey: true,
-      }),
-    onSuccess: () => {
-      toast.success("AI API key removed");
-      queryClient.invalidateQueries({
-        queryKey: orpc.organization.getAISettings.queryOptions({
-          input: { organizationId },
-        }).queryKey,
-      });
-    },
-    onError: (error) => {
-      toast.error(`Failed to remove settings: ${error.message}`);
-    },
-  });
-
-  const handleFormSuccess = () => {
-    setDialogOpen(false);
-    queryClient.invalidateQueries({
-      queryKey: orpc.organization.getAISettings.queryOptions({
-        input: { organizationId },
-      }).queryKey,
-    });
-  };
-
-  const data = aiSettings.data;
-  const isConfigured = Boolean(data?.apiKeyConfigured);
-
-  const getStatusText = () => {
-    if (aiSettings.isLoading) {
-      return "Loading...";
-    }
-    if (isConfigured) {
-      return "Configured";
-    }
-    return "Using global";
-  };
-  const statusText = getStatusText();
-
-  const providerLabel =
-    AI_PROVIDERS.find((p) => p.value === data?.provider)?.label ?? "OpenRouter";
-
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5" />
-            <CardTitle>AI Provider</CardTitle>
-          </div>
-          <Badge variant={isConfigured ? "secondary" : "outline"}>
-            {statusText}
-          </Badge>
-        </div>
-        <CardDescription>
-          Optionally configure a custom AI provider for this organization. If
-          not set, the global AI configuration will be used automatically.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <span className="text-sm">Provider:</span>
-            <Badge variant="secondary">{providerLabel}</Badge>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm">API Key:</span>
-            <Badge variant={isConfigured ? "secondary" : "outline"}>
-              {isConfigured ? "Set" : "Not set"}
-            </Badge>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm">Model:</span>
-            <Badge variant="outline">{data?.model ?? "Default"}</Badge>
-          </div>
-        </div>
-
-        <div className="flex gap-2">
-          <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <Settings2 className="mr-2 h-4 w-4" />
-                {isConfigured ? "Update Settings" : "Configure"}
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Configure AI Provider</DialogTitle>
-                <DialogDescription>
-                  Configure AI provider settings for this organization. These
-                  settings override the global configuration.
-                </DialogDescription>
-              </DialogHeader>
-              <OrgAISettingsForm
-                currentModel={data?.model ?? null}
-                currentProvider={data?.provider ?? "openrouter"}
-                onSuccess={handleFormSuccess}
-                organizationId={organizationId}
-              />
-            </DialogContent>
-          </Dialog>
-
-          {isConfigured && (
-            <Button
-              disabled={deleteMutation.isPending}
-              onClick={() => deleteMutation.mutate()}
-              variant="destructive"
-            >
-              <Trash2 className="mr-2 h-4 w-4" />
-              {deleteMutation.isPending ? "Removing..." : "Remove API Key"}
-            </Button>
-          )}
-        </div>
-
-        {!isConfigured && (
-          <p className="text-muted-foreground text-xs">
-            No custom AI provider configured. The global AI configuration will
-            be used.
-          </p>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
 
 export const Route = createFileRoute("/app/_sidebar/organization/config")({
   component: OrganizationConfigPage,
@@ -390,16 +40,6 @@ function OrganizationConfigPage() {
     }),
     enabled: Boolean(activeOrgId),
   });
-
-  const [isSlackConnecting, setIsSlackConnecting] = useState(false);
-  const [isSlackInstalling, setIsSlackInstalling] = useState(false);
-  const [isSlackDisconnecting, setIsSlackDisconnecting] = useState(false);
-  const [isSlackOAuthDisconnecting, setIsSlackOAuthDisconnecting] =
-    useState(false);
-  const [isJiraConnecting, setIsJiraConnecting] = useState(false);
-  const [isJiraDisconnecting, setIsJiraDisconnecting] = useState(false);
-  const [isGithubConnecting, setIsGithubConnecting] = useState(false);
-  const [isGithubDisconnecting, setIsGithubDisconnecting] = useState(false);
 
   const linkedAccounts = useQuery({
     queryKey: ["auth-accounts"],
@@ -446,75 +86,71 @@ function OrganizationConfigPage() {
     };
   }, [apiKeysQuery.data]);
 
-  const handleConnect = async (
-    provider: "slack" | "atlassian" | "github",
-    setConnecting: (value: boolean) => void
-  ) => {
-    if (typeof window === "undefined") {
-      return;
-    }
+  const jiraConnectMutation = useMutation({
+    mutationFn: () =>
+      authClient.linkSocial({
+        provider: "atlassian",
+        callbackURL: window.location.href,
+      }),
+    onError: (error) => {
+      toast.error(`Failed to start connection: ${error.message}`);
+    },
+  });
 
-    await withLoadingState(
-      () =>
-        authClient.linkSocial({
-          provider,
-          callbackURL: window.location.href,
-        }),
-      setConnecting,
-      "Failed to start connection"
-    );
-  };
-
-  const handleOAuthDisconnect = async (
-    providerId: "slack" | "atlassian" | "github",
-    setDisconnecting: (value: boolean) => void
-  ) => {
-    const result = await withLoadingState(
-      () => authClient.unlinkAccount({ providerId }),
-      setDisconnecting,
-      "Failed to disconnect account"
-    );
-
-    if (result) {
+  const jiraDisconnectMutation = useMutation({
+    mutationFn: () => authClient.unlinkAccount({ providerId: "atlassian" }),
+    onSuccess: () => {
       toast.success("Account disconnected successfully");
       linkedAccounts.refetch();
-      if (providerId === "github") {
-        settings.refetch();
-      }
-    }
-  };
+    },
+    onError: (error) => {
+      toast.error(`Failed to disconnect account: ${error.message}`);
+    },
+  });
 
-  const handleSlackInstall = async () => {
-    if (typeof window === "undefined" || !activeOrgId) {
-      return;
-    }
+  const githubConnectMutation = useMutation({
+    mutationFn: () =>
+      authClient.linkSocial({
+        provider: "github",
+        callbackURL: window.location.href,
+      }),
+    onError: (error) => {
+      toast.error(`Failed to start connection: ${error.message}`);
+    },
+  });
 
-    const result = await withLoadingState(
-      () => client.botInstaller.install({ organizationId: activeOrgId }),
-      setIsSlackInstalling,
-      "Failed to start Slack installation"
-    );
+  const githubDisconnectMutation = useMutation({
+    mutationFn: () => authClient.unlinkAccount({ providerId: "github" }),
+    onSuccess: () => {
+      toast.success("Account disconnected successfully");
+      linkedAccounts.refetch();
+      settings.refetch();
+    },
+    onError: (error) => {
+      toast.error(`Failed to disconnect account: ${error.message}`);
+    },
+  });
 
-    if (result?.redirectUrl) {
-      window.location.href = result.redirectUrl;
-    }
-  };
+  const slackInstallMutation = useMutation(
+    orpc.botInstaller.install.mutationOptions({
+      onSuccess: (result) => {
+        if (result?.redirectUrl) {
+          window.location.href = result.redirectUrl;
+        }
+      },
+      onError: (error) => {
+        toast.error(`Failed to start Slack installation: ${error.message}`);
+      },
+    })
+  );
 
-  const handleSlackDisconnect = async () => {
-    if (typeof window === "undefined" || !activeOrgId) {
-      return;
-    }
-
-    const result = await withLoadingState(
-      () => client.botInstaller.disconnect({ organizationId: activeOrgId }),
-      setIsSlackDisconnecting,
-      "Failed to disconnect Slack"
-    );
-
-    if (result?.redirectUrl) {
-      window.location.href = result.redirectUrl;
-    }
-  };
+  const slackDisconnectMutation = useMutation(
+    orpc.botInstaller.disconnect.mutationOptions({
+      onError: (error) => {
+        toast.error(`Failed to disconnect Slack: ${error.message}`);
+      },
+    })
+  );
 
   if (!isOrgAdmin) {
     return (
@@ -562,9 +198,6 @@ function OrganizationConfigPage() {
   const userEmail = session.data?.user?.email;
   const accounts = normalizeAccounts(linkedAccounts.data);
   const providerIds = new Set(accounts.map((account) => account.providerId));
-  const slackAccount = accounts.find(
-    (account) => account.providerId === "slack"
-  );
   const slackAppInstalled = Boolean(organization?.slackTeamId);
   const jiraAccount = accounts.find(
     (account) => account.providerId === "atlassian"
@@ -572,17 +205,14 @@ function OrganizationConfigPage() {
   const githubAccount = accounts.find(
     (account) => account.providerId === "github"
   );
-  const slackConnected = providerIds.has("slack");
   const jiraConnected = providerIds.has("atlassian");
   const githubConnected = providerIds.has("github");
 
-  const slackDetails = buildSlackDetails({
+  const slackDetails = buildSlackOrgDetails({
     organization: organization ?? null,
-    userEmail,
-    account: slackAccount,
   });
   const slackInstallLabel = getSlackInstallLabel(
-    isSlackInstalling,
+    slackInstallMutation.isPending,
     slackAppInstalled
   );
   const jiraDetails = buildJiraDetails({
@@ -607,35 +237,48 @@ function OrganizationConfigPage() {
         <IntegrationCard
           apiKeyConfigured={apiKeyStatus.slack.configured}
           apiKeySource={apiKeyStatus.slack.source}
-          description="Connect your Slack account and install the bot for workspace automation."
+          description="Install the Slack bot for workspace automation and manage API credentials."
           icon={<Slack className="h-5 w-5" />}
-          isOAuthConnecting={isSlackConnecting}
-          isOAuthDisconnecting={isSlackOAuthDisconnecting}
-          isOAuthLoading={linkedAccounts.isLoading}
+          isOAuthConnecting={false}
+          isOAuthDisconnecting={false}
+          isOAuthLoading={false}
           oauthButtonIcon={<Slack className="h-4 w-4" />}
           oauthButtonLabel="Connect Slack"
-          oauthConnected={slackConnected}
+          oauthConnected={false}
           oauthDetails={slackDetails}
-          oauthEnabled={oauthEnabled.slack}
+          oauthEnabled={false}
           oauthSecondaryAction={
             oauthEnabled.slack ? (
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Button
-                  disabled={isSlackInstalling}
-                  onClick={handleSlackInstall}
+                  disabled={
+                    slackInstallMutation.isPending ||
+                    apiKeyStatus.slack.configured
+                  }
+                  onClick={() =>
+                    slackInstallMutation.mutate({
+                      organizationId: activeOrgId,
+                    })
+                  }
                   variant="outline"
                 >
                   <Slack className="h-4 w-4" />
                   <span className="ml-2">{slackInstallLabel}</span>
                 </Button>
                 <Button
-                  disabled={!slackAppInstalled || isSlackDisconnecting}
-                  onClick={handleSlackDisconnect}
+                  disabled={
+                    !slackAppInstalled || slackDisconnectMutation.isPending
+                  }
+                  onClick={() =>
+                    slackDisconnectMutation.mutate({
+                      organizationId: activeOrgId,
+                    })
+                  }
                   variant="destructive"
                 >
                   <Slack className="h-4 w-4" />
                   <span className="ml-2">
-                    {isSlackDisconnecting
+                    {slackDisconnectMutation.isPending
                       ? "Disconnecting..."
                       : "Disconnect App"}
                   </span>
@@ -644,12 +287,8 @@ function OrganizationConfigPage() {
             ) : null
           }
           onApiKeyUpdate={() => apiKeysQuery.refetch()}
-          onOAuthConnect={async () =>
-            handleConnect("slack", setIsSlackConnecting)
-          }
-          onOAuthDisconnect={async () =>
-            handleOAuthDisconnect("slack", setIsSlackOAuthDisconnecting)
-          }
+          onOAuthConnect={() => Promise.resolve()}
+          onOAuthDisconnect={() => Promise.resolve()}
           organizationId={activeOrgId}
           provider="slack"
           title="Slack"
@@ -660,8 +299,8 @@ function OrganizationConfigPage() {
           apiKeySource={apiKeyStatus.jira.source}
           description="Connect Jira to create tickets and sync metadata."
           icon={<Link2 className="h-5 w-5" />}
-          isOAuthConnecting={isJiraConnecting}
-          isOAuthDisconnecting={isJiraDisconnecting}
+          isOAuthConnecting={jiraConnectMutation.isPending}
+          isOAuthDisconnecting={jiraDisconnectMutation.isPending}
           isOAuthLoading={linkedAccounts.isLoading}
           oauthButtonIcon={<Link2 className="h-4 w-4" />}
           oauthButtonLabel="Connect Jira"
@@ -669,12 +308,12 @@ function OrganizationConfigPage() {
           oauthDetails={jiraDetails}
           oauthEnabled={oauthEnabled.atlassian}
           onApiKeyUpdate={() => apiKeysQuery.refetch()}
-          onOAuthConnect={async () =>
-            handleConnect("atlassian", setIsJiraConnecting)
-          }
-          onOAuthDisconnect={async () =>
-            handleOAuthDisconnect("atlassian", setIsJiraDisconnecting)
-          }
+          onOAuthConnect={async () => {
+            await jiraConnectMutation.mutateAsync();
+          }}
+          onOAuthDisconnect={async () => {
+            await jiraDisconnectMutation.mutateAsync();
+          }}
           organizationId={activeOrgId}
           provider="jira"
           title="Jira"
@@ -685,8 +324,8 @@ function OrganizationConfigPage() {
           apiKeySource={apiKeyStatus.github.source}
           description="Connect GitHub to search repositories and link code."
           icon={<Github className="h-5 w-5" />}
-          isOAuthConnecting={isGithubConnecting}
-          isOAuthDisconnecting={isGithubDisconnecting}
+          isOAuthConnecting={githubConnectMutation.isPending}
+          isOAuthDisconnecting={githubDisconnectMutation.isPending}
           isOAuthLoading={linkedAccounts.isLoading}
           oauthButtonIcon={<Github className="h-4 w-4" />}
           oauthButtonLabel="Connect GitHub"
@@ -694,12 +333,12 @@ function OrganizationConfigPage() {
           oauthDetails={githubDetails}
           oauthEnabled={oauthEnabled.github}
           onApiKeyUpdate={() => apiKeysQuery.refetch()}
-          onOAuthConnect={async () =>
-            handleConnect("github", setIsGithubConnecting)
-          }
-          onOAuthDisconnect={async () =>
-            handleOAuthDisconnect("github", setIsGithubDisconnecting)
-          }
+          onOAuthConnect={async () => {
+            await githubConnectMutation.mutateAsync();
+          }}
+          onOAuthDisconnect={async () => {
+            await githubDisconnectMutation.mutateAsync();
+          }}
           organizationId={activeOrgId}
           provider="github"
           title="GitHub"
