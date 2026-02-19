@@ -48,3 +48,8 @@ export const formatDate = (date: Date | null): string => {
     minute: "2-digit",
   }).format(new Date(date));
 };
+
+export const formatPercentage = (n: number): string =>
+  `${(n * 100).toFixed(1)}%`;
+
+export const formatNumber = (n: number): string => n.toLocaleString();

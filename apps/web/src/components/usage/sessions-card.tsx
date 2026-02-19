@@ -21,16 +21,28 @@ import { SessionsTable } from "./sessions-table";
 interface Session {
   readonly id: string;
   readonly status: string;
-  readonly model: string | null;
-  readonly provider: string | null;
-  readonly promptTokens: number;
-  readonly completionTokens: number;
-  readonly totalTokens: number;
-  readonly costMicrocents: number;
+  readonly model?: string | null;
+  readonly provider?: string | null;
+  readonly promptTokens?: number;
+  readonly completionTokens?: number;
+  readonly totalTokens?: number;
+  readonly costMicrocents?: number;
   readonly durationMs: number | null;
   readonly stepCount: number;
+  readonly slackUserEmail?: string | null;
   readonly ticketKeys: readonly string[];
+  readonly slackChannelId?: string | null;
+  readonly slackThreadTs?: string | null;
   readonly startedAt: Date | null;
+  readonly organizationId?: string;
+  readonly organizationName?: string;
+  readonly jiraHost?: string | null;
+  readonly slackTeamId?: string | null;
+}
+
+interface DeleteMutationPayload {
+  readonly sessionId: string;
+  readonly sessionOrgId: string;
 }
 
 interface SessionsCardProps {
@@ -38,11 +50,15 @@ interface SessionsCardProps {
   readonly total: number;
   readonly statusFilter: SessionStatus | "all";
   readonly onStatusFilterChange: (filter: SessionStatus | "all") => void;
-  readonly deleteMutation: UseMutationResult<
+  readonly deleteMutation?: UseMutationResult<
     { success: boolean },
     Error,
-    string
+    DeleteMutationPayload
   >;
+  readonly isAdmin?: boolean;
+  readonly showOrganization?: boolean;
+  readonly jiraHost?: string | null | undefined;
+  readonly slackTeamId?: string | null | undefined;
 }
 
 export function SessionsCard({
@@ -51,6 +67,10 @@ export function SessionsCard({
   statusFilter,
   onStatusFilterChange,
   deleteMutation,
+  isAdmin = false,
+  showOrganization = false,
+  jiraHost,
+  slackTeamId,
 }: SessionsCardProps) {
   return (
     <Card>
@@ -93,7 +113,14 @@ export function SessionsCard({
             </p>
           </div>
         ) : (
-          <SessionsTable deleteMutation={deleteMutation} sessions={sessions} />
+          <SessionsTable
+            deleteMutation={deleteMutation}
+            isAdmin={isAdmin}
+            jiraHost={jiraHost}
+            sessions={sessions}
+            showOrganization={showOrganization}
+            slackTeamId={slackTeamId}
+          />
         )}
       </CardContent>
     </Card>

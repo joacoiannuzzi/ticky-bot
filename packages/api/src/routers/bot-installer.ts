@@ -87,12 +87,5 @@ export const botInstallerRouter = {
         input.organizationId
       );
       await clearOrganizationSlackInstall(input.organizationId);
-
-      return {
-        redirectUrl: new URL(
-          "/organization/config",
-          env.APP_BASE_URL
-        ).toString(),
-      };
     }),
 };

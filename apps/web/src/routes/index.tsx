@@ -1,4 +1,4 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   BarChart3,
@@ -19,11 +19,6 @@ import {
 } from "@/components/ui/card";
 
 export const Route = createFileRoute("/")({
-  beforeLoad: ({ context }) => {
-    if (context.session) {
-      throw redirect({ to: "/app" });
-    }
-  },
   component: LandingPage,
 });
 
@@ -73,9 +68,11 @@ const STEPS = [
 ] as const;
 
 function LandingPage() {
+  const { session } = Route.useRouteContext();
+
   return (
     <div className="flex min-h-svh flex-col overflow-y-auto">
-      <PublicHeader />
+      <PublicHeader isLoggedIn={!!session} />
       <main className="flex-1 pt-14">
         <HeroSection />
         <FeaturesSection />
@@ -88,6 +85,8 @@ function LandingPage() {
 }
 
 function HeroSection() {
+  const { session } = Route.useRouteContext();
+
   return (
     <section className="container mx-auto max-w-5xl px-4 py-24 text-center md:py-32">
       <Badge className="mb-6" variant="secondary">
@@ -103,17 +102,28 @@ function HeroSection() {
         without leaving Slack.
       </p>
       <div className="mt-10 flex items-center justify-center gap-4">
-        <Button asChild size="lg">
-          <Link params={{ authView: "sign-up" }} to="/auth/$authView">
-            Get Started
-            <ArrowRight />
-          </Link>
-        </Button>
-        <Button asChild size="lg" variant="outline">
-          <Link params={{ authView: "sign-in" }} to="/auth/$authView">
-            Sign In
-          </Link>
-        </Button>
+        {session ? (
+          <Button asChild size="lg">
+            <Link to="/app">
+              Go to Dashboard
+              <ArrowRight />
+            </Link>
+          </Button>
+        ) : (
+          <>
+            <Button asChild size="lg">
+              <Link params={{ authView: "sign-up" }} to="/auth/$authView">
+                Get Started
+                <ArrowRight />
+              </Link>
+            </Button>
+            <Button asChild size="lg" variant="outline">
+              <Link params={{ authView: "sign-in" }} to="/auth/$authView">
+                Sign In
+              </Link>
+            </Button>
+          </>
+        )}
       </div>
     </section>
   );
@@ -174,6 +184,8 @@ function HowItWorksSection() {
 }
 
 function CTASection() {
+  const { session } = Route.useRouteContext();
+
   return (
     <section className="border-t bg-muted/30 py-20">
       <div className="container mx-auto max-w-5xl px-4 text-center">
@@ -185,10 +197,17 @@ function CTASection() {
           team focuses on what matters.
         </p>
         <Button asChild size="lg">
-          <Link params={{ authView: "sign-up" }} to="/auth/$authView">
-            Get Started for Free
-            <ArrowRight />
-          </Link>
+          {session ? (
+            <Link to="/app">
+              Go to Dashboard
+              <ArrowRight />
+            </Link>
+          ) : (
+            <Link params={{ authView: "sign-up" }} to="/auth/$authView">
+              Get Started for Free
+              <ArrowRight />
+            </Link>
+          )}
         </Button>
       </div>
     </section>

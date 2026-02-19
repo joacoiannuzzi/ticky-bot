@@ -1,3 +1,4 @@
+import * as maxLines from "./checks/max-lines";
 import * as noCasts from "./checks/no-casts";
 import * as noSwitch from "./checks/no-switch";
 import * as noThrow from "./checks/no-throw";
@@ -10,7 +11,7 @@ interface Check {
   run: () => Violation[];
 }
 
-const checks: Check[] = [noCasts, noSwitch, noThrow, noTryCatch];
+const checks: Check[] = [noCasts, noSwitch, noThrow, noTryCatch, maxLines];
 
 const runAllChecks = (): Map<string, Violation[]> => {
   const results = new Map<string, Violation[]>();
