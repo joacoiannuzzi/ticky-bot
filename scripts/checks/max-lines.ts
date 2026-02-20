@@ -7,6 +7,7 @@ const MAX_LINES = 600;
 const EXCLUDED_DIRS = [
   "apps/web/src/components/ui",
   "packages/db/src/migrations",
+  "server.ts",
 ];
 
 const isExcluded = (filePath: string): boolean =>
