@@ -70,6 +70,15 @@ function extractCostMicrocents(
   return Math.round(totalDollars * DOLLARS_TO_MICROCENTS);
 }
 
+interface PrefetchedAgentData {
+  readonly projectMetadata: string;
+}
+
+interface ResolvedSelections {
+  readonly project?: { readonly key: string; readonly name: string };
+  readonly repo?: { readonly owner: string; readonly repo: string };
+}
+
 export function generateTicketWithAgent(
   model: LanguageModel,
   octokit: Octokit,
@@ -89,7 +98,9 @@ export function generateTicketWithAgent(
   getJiraClient?: (options?: {
     forceRefresh?: boolean;
   }) => ResultAsync<Version3Client, AppError>,
-  abortSignal?: AbortSignal
+  abortSignal?: AbortSignal,
+  prefetchedData?: PrefetchedAgentData,
+  resolvedSelections?: ResolvedSelections
 ): ResultAsync<
   {
     issue: JiraIssue | null;
@@ -117,6 +128,7 @@ export function generateTicketWithAgent(
     getFilesReadCount: context.getFilesReadCount,
     onFilesRead: context.handleFilesRead,
     abortSignal,
+    hasPrefetchedData: prefetchedData !== undefined,
   });
 
   const updateStatus = async (
@@ -151,11 +163,18 @@ export function generateTicketWithAgent(
     `   Available projects: ${availableProjects.map((p) => `${p.key} (${p.name})`).join(", ")}`
   );
 
-  const systemPrompt = buildSystemPrompt({ repos, availableProjects });
+  const systemPrompt = buildSystemPrompt({
+    repos,
+    availableProjects,
+    prefetchedData,
+    resolvedProject: resolvedSelections?.project,
+    resolvedRepo: resolvedSelections?.repo,
+  });
   const userPrompt = buildUserPrompt({
     conversation: context.conversation,
     requestPermalink: context.requestPermalink,
     availableProjects,
+    resolvedProject: resolvedSelections?.project,
   });
 
   const devtools = isDevtoolsEnabled();

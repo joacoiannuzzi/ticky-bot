@@ -31,6 +31,8 @@ import {
   createCancellationGuard,
   isAgentCancelledError,
 } from "./ticket-creation-cancellation";
+import { resolveProjectAndRepo } from "./ticket-creation-clarification";
+import { prefetchAgentData } from "./ticket-creation-prefetch";
 import { fetchProjectsWithRefresh } from "./ticket-creation-projects";
 import { loadRepositoriesForRequest } from "./ticket-creation-repo-loader";
 import {
@@ -286,6 +288,52 @@ const runTicketWorkflow = (
         }));
       }
     )
+    .andThen((ctx) =>
+      // Pre-resolve project/repo selection without LLM
+      resolveProjectAndRepo({
+        client: params.client,
+        channel: params.event.channel,
+        threadTs: params.event.ts,
+        thread: ctx.thread,
+        projects: ctx.availableProjects,
+        repos: ctx.reposToExplore,
+        abortSignal: params.abortController.signal,
+        updateStatus: params.updateStatus,
+      }).map((resolved) => ({ ...ctx, resolved }))
+    )
+    .andThen((ctx) => {
+      // Pre-fetch project metadata when project is resolved
+      const { resolved } = ctx;
+      if (!resolved) {
+        console.log(
+          "   ⚠️  Clarification not resolved, falling back to full agent flow"
+        );
+        return ResultAsync.fromSafePromise(
+          Promise.resolve({ ...ctx, prefetchedData: undefined })
+        );
+      }
+
+      return ResultAsync.fromSafePromise(
+        params.updateStatus(
+          ":hourglass_flowing_sand: Pre-loading project data..."
+        )
+      ).andThen(() =>
+        prefetchAgentData({
+          jiraClient: ctx.jiraClient.client,
+          projectKey: resolved.project.key,
+        })
+          .map((prefetchedData) => ({ ...ctx, prefetchedData }))
+          .orElse((prefetchError) => {
+            console.error(
+              "   ⚠️  Pre-fetch failed, falling back to full agent flow:",
+              prefetchError.message
+            );
+            return ResultAsync.fromSafePromise(
+              Promise.resolve({ ...ctx, prefetchedData: undefined })
+            );
+          })
+      );
+    })
     .andThen((ctx) => {
       console.log("🤖 AI agent analyzing conversation and creating ticket...");
       return generateTicketWithAgent(
@@ -304,7 +352,16 @@ const runTicketWorkflow = (
           params.bot
             .getJiraClient(params.teamId, options)
             .map((jiraClient) => jiraClient.client),
-        params.abortController.signal
+        params.abortController.signal,
+        ctx.prefetchedData
+          ? { projectMetadata: ctx.prefetchedData.projectMetadata }
+          : undefined,
+        ctx.resolved
+          ? {
+              project: ctx.resolved.project,
+              repo: ctx.resolved.repo,
+            }
+          : undefined
       );
     })
     .andThen((result) => {

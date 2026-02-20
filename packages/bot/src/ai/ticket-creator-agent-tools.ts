@@ -13,6 +13,14 @@ type SlackTools = ReturnType<typeof createSlackTools>;
 
 type AgentTools = GitHubTools & JiraTools & SlackTools;
 
+/**
+ * Subset of tools when prefetched data is provided.
+ * Excludes getProjectMetadata since that data is already injected into the prompt.
+ * listRepositoryFiles is kept — letting the agent discover the file tree on demand
+ * avoids the over-exploration that occurs when the full tree is in the prompt.
+ */
+type PrefetchedAgentTools = Omit<AgentTools, "getProjectMetadata">;
+
 export const createAgentTools = (params: {
   octokit: Octokit;
   jiraClient: Version3Client;
@@ -34,7 +42,8 @@ export const createAgentTools = (params: {
   getFilesReadCount: () => number;
   onFilesRead: (count: number) => void;
   abortSignal?: AbortSignal | undefined;
-}): AgentTools => {
+  hasPrefetchedData?: boolean | undefined;
+}): AgentTools | PrefetchedAgentTools => {
   const githubTools = createGitHubTools(params.octokit, params.repos, {
     onFilesRead: params.onFilesRead,
   });
@@ -61,6 +70,23 @@ export const createAgentTools = (params: {
     params.abortSignal,
     params.statusMessageTs
   );
+
+  // When prefetched data is available, exclude getProjectMetadata since
+  // that data is already injected into the prompt. This saves 1 LLM step
+  // and reduces per-step tool schema overhead.
+  if (params.hasPrefetchedData) {
+    const { getProjectMetadata: _getMeta, ...remainingJira } = jiraTools;
+
+    console.log(
+      "   🔧 Excluding getProjectMetadata from agent tools (pre-fetched)"
+    );
+
+    return {
+      ...githubTools,
+      ...remainingJira,
+      ...slackTools,
+    };
+  }
 
   return {
     ...githubTools,
