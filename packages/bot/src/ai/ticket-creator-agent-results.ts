@@ -43,6 +43,8 @@ export const extractTicketResultFromText = (
 };
 
 export const hasClarificationRequest = (text: string): boolean =>
+  !TICKET_KEY_PATTERN.test(text) &&
   (text.includes("respondToSlack") ||
-    text.includes("asked for clarification")) &&
-  !TICKET_KEY_PATTERN.test(text);
+    text.includes("asked for clarification") ||
+    text.includes("timed out") ||
+    text.includes("did not reply"));

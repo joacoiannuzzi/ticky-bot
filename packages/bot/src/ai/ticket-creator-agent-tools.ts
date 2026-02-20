@@ -33,6 +33,7 @@ export const createAgentTools = (params: {
   minimumFilesRead: number;
   getFilesReadCount: () => number;
   onFilesRead: (count: number) => void;
+  abortSignal?: AbortSignal | undefined;
 }): AgentTools => {
   const githubTools = createGitHubTools(params.octokit, params.repos, {
     onFilesRead: params.onFilesRead,
@@ -56,7 +57,9 @@ export const createAgentTools = (params: {
   const slackTools = createSlackTools(
     params.slackClient,
     params.channel,
-    params.threadTs
+    params.threadTs,
+    params.abortSignal,
+    params.statusMessageTs
   );
 
   return {

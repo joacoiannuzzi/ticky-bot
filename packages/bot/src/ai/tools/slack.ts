@@ -12,9 +12,17 @@ import { createRespondToSlackTool } from "./slack/respond-to-slack";
 export function createSlackTools(
   slackClient: WebClient,
   channel: string,
-  threadTs: string
+  threadTs: string,
+  abortSignal?: AbortSignal,
+  statusMessageTs?: string
 ) {
   return {
-    respondToSlack: createRespondToSlackTool(slackClient, channel, threadTs),
+    respondToSlack: createRespondToSlackTool(
+      slackClient,
+      channel,
+      threadTs,
+      abortSignal,
+      statusMessageTs
+    ),
   };
 }

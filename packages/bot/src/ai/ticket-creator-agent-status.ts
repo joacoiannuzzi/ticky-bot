@@ -6,5 +6,5 @@ export const toolStatusMessages: Record<string, string> = {
   getProjectMetadata:
     ":hourglass_flowing_sand: Fetching Jira project metadata...",
   createJiraTicket: ":hourglass_flowing_sand: Creating Jira ticket...",
-  respondToSlack: ":hourglass_flowing_sand: Asking for clarification...",
+  respondToSlack: ":speech_balloon: Waiting for your reply...",
 };

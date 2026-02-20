@@ -116,6 +116,7 @@ export function generateTicketWithAgent(
     minimumFilesRead: context.minimumFilesRead,
     getFilesReadCount: context.getFilesReadCount,
     onFilesRead: context.handleFilesRead,
+    abortSignal,
   });
 
   const updateStatus = async (
