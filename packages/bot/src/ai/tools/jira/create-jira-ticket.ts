@@ -43,11 +43,7 @@ const createTicketSchema = (
       : z.string();
 
   return z.object({
-    projectKey: projectKeyEnum.describe(
-      `Jira project key where the ticket will be created. Available projects: ${availableProjects
-        .map((p) => `${p.key} (${p.name})`)
-        .join(", ")}`
-    ),
+    projectKey: projectKeyEnum.describe("Target Jira project key"),
     title: z
       .string()
       .max(100)
@@ -55,13 +51,11 @@ const createTicketSchema = (
     description: z
       .string()
       .describe(
-        "Detailed description with context in Markdown format. Use standard Markdown syntax (headings, lists, code blocks, links, etc.). IMPORTANT: Do NOT nest formatting marks - avoid combining code formatting (`text`) with italic (*text*) or bold (**text**) on the same text. ADF format does not support nested marks."
+        "Detailed description in Markdown. Do NOT nest formatting marks (no *`both`*)."
       ),
     type: z
       .string()
-      .describe(
-        "Issue type (e.g., Task, Bug, Story, Epic). MUST match one of the issue types from getProjectMetadata for this project."
-      ),
+      .describe("Issue type from getProjectMetadata (e.g., Task, Bug, Story)"),
     priority: z
       .enum(["Highest", "High", "Medium", "Low", "Lowest"])
       .optional()
@@ -82,51 +76,25 @@ const createTicketSchema = (
       .record(z.string(), z.unknown())
       .optional()
       .describe(
-        `Custom field values for ALL required custom fields + relevant optional custom fields. Use field keys from getProjectMetadata.
-
-CRITICAL - Field Value Formats:
-- For fields with type "array": ALWAYS wrap the value in an array []
-  Example: {"customfield_10501": [{"name": "Not Started"}]}
-- For fields with allowedValues: Use {name: "value"} or {id: "id"} format from the allowed values
-  Example: {"customfield_10532": {"name": "User Report"}}
-- For version fields: Use [{name: "version"}] format
-  Example: {"versions": [{"name": "1.0"}]}
-- For simple string/number fields: Use the value directly
-  Example: {"customfield_12345": "some value"}
-- For Story Points: Use a number directly
-  Example: {"customfield_10016": 5}
-
-IMPORTANT - Check metadata for these important fields:
-SYSTEM FIELDS (commonly required):
-- versions (Affects Versions): Often required for Bugs - {"versions": [{"name": "version"}]}
-- fixVersions (Fix Versions): When bug will be fixed - {"fixVersions": [{"name": "version"}]}
-- duedate: If there's a deadline
-
-CUSTOM FIELDS (context-dependent):
-- Acceptance Criteria: Use custom field if available (don't use acceptanceCriteria parameter)
-- Story Points: Add for Stories/Tasks
-- Environment/Severity: Add for Bugs
-- Sprint/Epic/Team: Add if relevant
-
-Always check the allowedValues array in getProjectMetadata to use valid values.`
+        "Custom field values keyed by field key from getProjectMetadata. Follow each field's formatHint for the correct value shape. Always check allowedValues to use valid options."
       ),
     epicKey: z
       .string()
       .optional()
       .describe(
-        "Epic issue key to link this ticket under an epic (e.g., FRONT-123). Only set when the user explicitly asks to link to an epic. Choose the best match from the epics list returned by getProjectMetadata."
+        "Epic key to link under (e.g., FRONT-123). Only set when user explicitly requests it."
       ),
     acceptanceCriteria: z
       .array(z.string())
       .optional()
       .describe(
-        "Specific, testable criteria that define when the ticket is complete. Provide these whenever possible, even if optional. Each item should be a markdown-formatted string. Avoid nested formatting (do not combine code formatting with italic/bold)."
+        "Testable criteria defining when the ticket is done. Markdown formatted, no nested marks."
       ),
     technicalDetails: z
       .array(z.string())
       .optional()
       .describe(
-        "Technical implementation notes, file references, and hints. Use markdown formatting with code blocks for file paths. Avoid nested formatting (do not combine code formatting with italic/bold)."
+        "Implementation notes and file references. Markdown with code blocks, no nested marks."
       ),
     codeReferences: z
       .array(
@@ -342,21 +310,11 @@ export function createJiraTicketTool(
   const schema = createTicketSchema(availableProjects);
 
   return tool({
-    description: `Create a Jira ticket. A Slack notification is automatically posted on success. A traceability section ("Created by Ticky Bot" + Slack permalink) is auto-appended to the description — do not add one manually.
+    description: `Create a Jira ticket. Slack notification and traceability section are auto-added.
 
-PREREQUISITES:
-1. Call getProjectMetadata FIRST to discover required fields, issue types, components, and epics for the target project
-2. Read at least 1 code file (via readFiles) before calling this tool
-3. Populate ALL required fields from the metadata — both system fields and custom fields
+PREREQUISITES: Call getProjectMetadata first. Read at least 1 code file. Populate ALL required fields from metadata.
 
-TICKET QUALITY:
-- Always include acceptance criteria: use customFields if a custom field exists for it, otherwise use the acceptanceCriteria parameter
-- Populate relevant optional fields when the context supports them (story points, environment, severity, versions, fixVersions, sprint, team, etc.)
-- Only set epicKey when the user explicitly asks to link to an epic — choose the best match from the epics list in getProjectMetadata; ask for clarification if no clear match
-- Include relevant code references from your exploration
-- Description uses Markdown (auto-converted to ADF). CRITICAL: Do NOT nest formatting marks — never combine code formatting with italic/bold on the same text (e.g., \`code\` or *italic* but NOT *\`both\`*)
-
-See each parameter's description below for detailed value format guidance.`,
+QUALITY: Include acceptance criteria, relevant code references, and optional fields when context supports them. Markdown description (auto-converted to ADF) — do not nest formatting marks.`,
     inputSchema: asSchema(schema),
     execute: async (input: z.infer<typeof schema>) => {
       await updateTicketStatusMessage({
