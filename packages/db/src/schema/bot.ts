@@ -141,6 +141,7 @@ export const agentSession = pgTable(
     slackUserId: text("slack_user_id"),
     slackUserEmail: text("slack_user_email"),
     ticketKeys: text("ticket_key"), // JSON array of ticket keys e.g. '["BACK-28","FRONT-10"]'
+    jiraHost: text("jira_host"), // Jira instance URL for ticket links
     toolUsage: text("tool_usage"), // JSON of ToolUsageStats
 
     // Error info

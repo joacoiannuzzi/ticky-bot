@@ -335,7 +335,8 @@ export const adminRouter = {
           completedAt: session.completedAt,
           organizationId: session.organizationId,
           organizationName: session.organization.name,
-          jiraHost: jiraHostMap.get(session.organizationId) ?? null,
+          jiraHost:
+            session.jiraHost ?? jiraHostMap.get(session.organizationId) ?? null,
           slackTeamId: session.organization.slackTeamId,
         })),
         total,

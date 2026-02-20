@@ -23,6 +23,7 @@ const slackBotScopes = [
   "reactions:read",
   "reactions:write",
   "users:read",
+  "users:read.email",
 ];
 
 const getSlackCredentials = () => {

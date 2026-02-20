@@ -31,7 +31,7 @@ export async function getJiraHostForOrg(
     }
   }
 
-  return env.JIRA_HOST ?? null;
+  return env.APP_MODE === "standalone" ? (env.JIRA_HOST ?? null) : null;
 }
 
 const ticketKeysSchema = z.array(z.string());
@@ -136,6 +136,7 @@ export const agentSessionsRouter = {
           stepCount: session.stepCount,
           slackUserEmail: session.slackUserEmail,
           ticketKeys: parseTicketKeys(session.ticketKeys),
+          jiraHost: session.jiraHost ?? jiraHost,
           slackChannelId: session.slackChannelId,
           slackThreadTs: session.slackThreadTs,
           errorMessage: session.errorMessage,
