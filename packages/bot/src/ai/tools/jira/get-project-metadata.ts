@@ -88,6 +88,51 @@ function logRequiredFieldsDetails(issueTypes: unknown): void {
   }
 }
 
+// ── Token-optimization helpers ──────────────────────────────────────────
+
+const MAX_ALLOWED_VALUES = 10;
+
+export interface CompactAllowedValue {
+  id?: string;
+  name?: string;
+  value?: string;
+}
+
+function truncateAllowedValues(
+  values: readonly { id?: string; name?: string; value?: string }[] | undefined
+): { values: readonly CompactAllowedValue[]; totalCount: number } | undefined {
+  if (!values || values.length === 0) {
+    return undefined;
+  }
+
+  const compact = values.slice(0, MAX_ALLOWED_VALUES).map((v) => ({
+    ...(v.id !== undefined ? { id: v.id } : {}),
+    ...(v.name !== undefined ? { name: v.name } : {}),
+    ...(v.value !== undefined ? { value: v.value } : {}),
+  }));
+
+  return { values: compact, totalCount: values.length };
+}
+
+function getFormatHint(
+  fieldType: string,
+  hasAllowedValues: boolean
+): string | undefined {
+  if (hasAllowedValues && fieldType === "array") {
+    return 'Use [{name:"value"}]';
+  }
+  if (hasAllowedValues) {
+    return 'Use {name:"value"} or {id:"id"}';
+  }
+  if (fieldType === "array") {
+    return "Wrap value in []";
+  }
+  if (fieldType === "number") {
+    return "Use number directly";
+  }
+  return undefined;
+}
+
 export function createGetProjectMetadataTool(
   client: Version3Client,
   availableProjects: ReadonlyArray<{
@@ -109,7 +154,7 @@ export function createGetProjectMetadataTool(
 
   const schema = z.object({
     projectKey: projectKeyEnum.describe(
-      `Jira project key to fetch metadata for. Available projects: ${availableProjects.map((p) => `${p.key} (${p.name})`).join(", ")}`
+      "Jira project key to fetch metadata for"
     ),
   });
 
@@ -160,17 +205,28 @@ Use this metadata to populate ALL required fields and relevant optional fields i
         projectName: metadata.projectName,
         issueTypes: metadata.issueTypes.map((issueType) => ({
           name: issueType.name,
-          requiredFields: issueType.requiredFields.map((field) => ({
-            key: field.key,
-            name: field.name,
-            type: field.type,
-            allowedValues: field.allowedValues?.map((v) => ({
-              id: v.id,
-              name: v.name,
-              value: v.value,
-            })),
-            customFieldId: field.customFieldId,
-          })),
+          requiredFields: issueType.requiredFields.map((field) => {
+            const truncated = truncateAllowedValues(field.allowedValues);
+            const formatHint = getFormatHint(
+              field.type,
+              !!field.allowedValues?.length
+            );
+            return {
+              key: field.key,
+              name: field.name,
+              type: field.type,
+              ...(truncated
+                ? {
+                    allowedValues: truncated.values,
+                    ...(truncated.totalCount > MAX_ALLOWED_VALUES
+                      ? { totalAllowedValues: truncated.totalCount }
+                      : {}),
+                  }
+                : {}),
+              ...(formatHint ? { formatHint } : {}),
+              customFieldId: field.customFieldId,
+            };
+          }),
           optionalFields: issueType.optionalFields
             .filter((field) => {
               // Include commonly used system fields
@@ -218,16 +274,27 @@ Use this metadata to populate ALL required fields and relevant optional fields i
                 fieldNameLower.includes(pattern)
               );
             })
-            .map((field) => ({
-              key: field.key,
-              name: field.name,
-              type: field.type,
-              allowedValues: field.allowedValues?.map((v) => ({
-                id: v.id,
-                name: v.name,
-                value: v.value,
-              })),
-            })),
+            .map((field) => {
+              const truncated = truncateAllowedValues(field.allowedValues);
+              const formatHint = getFormatHint(
+                field.type,
+                !!field.allowedValues?.length
+              );
+              return {
+                key: field.key,
+                name: field.name,
+                type: field.type,
+                ...(truncated
+                  ? {
+                      allowedValues: truncated.values,
+                      ...(truncated.totalCount > MAX_ALLOWED_VALUES
+                        ? { totalAllowedValues: truncated.totalCount }
+                        : {}),
+                    }
+                  : {}),
+                ...(formatHint ? { formatHint } : {}),
+              };
+            }),
         })),
         components: metadata.components.map((c) => c.name),
         epics: metadata.epics.map((epic) => ({
