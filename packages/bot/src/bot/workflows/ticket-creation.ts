@@ -305,7 +305,7 @@ const runTicketWorkflow = (
             .getJiraClient(params.teamId, options)
             .map((jiraClient) => jiraClient.client),
         params.abortController.signal
-      );
+      ).map((result) => ({ ...result, jiraHost: ctx.jiraClient.siteUrl }));
     })
     .andThen((result) => {
       params.bot.runtime.unregisterAgent(params.event.ts);
@@ -336,6 +336,7 @@ const runTicketWorkflow = (
           ...usage,
           durationMs,
           ticketKeys: result.ticketKeys,
+          jiraHost: result.jiraHost,
         }),
         (dbError) =>
           createSlackError("Failed to complete agent session", dbError)

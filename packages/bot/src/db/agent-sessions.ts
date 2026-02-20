@@ -51,6 +51,7 @@ export const createAgentSessionStore = (_db: DatabaseClient) => {
           data.ticketKeys && data.ticketKeys.length > 0
             ? JSON.stringify(data.ticketKeys)
             : null,
+        jiraHost: data.jiraHost ?? null,
         toolUsage: data.toolUsage ? JSON.stringify(data.toolUsage) : null,
         completedAt: new Date(),
       })

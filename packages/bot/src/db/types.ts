@@ -138,6 +138,7 @@ export interface AgentSessionUsage {
 export interface AgentSessionComplete extends AgentSessionUsage {
   readonly durationMs: number;
   readonly ticketKeys?: readonly string[] | undefined;
+  readonly jiraHost?: string | undefined;
 }
 
 export interface DatabaseContext {
