@@ -2,7 +2,8 @@
 
 # Determines the portless hostname based on whether we're in a worktree
 # Main worktree:        ticky.localhost:1355
-# Worktree "feat":      ticky-feat.localhost:1355
+# Worktree "feat":      feat.ticky.localhost:1355
+# Cookies are scoped to Domain=ticky.localhost so all worktrees share sessions.
 
 WORKTREE_PATH="$(git rev-parse --show-toplevel)"
 MAIN_WORKTREE="$(git worktree list --porcelain | head -1 | sed 's/^worktree //')"
@@ -16,7 +17,7 @@ else
   BRANCH="$(git rev-parse --abbrev-ref HEAD)"
   # Strip common branch prefixes (e.g. "vk/cc41-task" -> "cc41-task")
   WORKTREE_NAME="${BRANCH##*/}"
-  NAME="ticky-${WORKTREE_NAME}"
+  NAME="${WORKTREE_NAME}.ticky"
 fi
 
 exec bunx portless "$NAME" bun --bun vite dev

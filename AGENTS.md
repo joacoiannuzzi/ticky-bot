@@ -44,9 +44,9 @@ This project uses **portless** to assign stable local hostnames instead of raw p
 | Context | URL |
 |---------|-----|
 | Main worktree | `http://ticky.localhost:1355` |
-| Feature worktree (branch `feat/cool-thing`) | `http://ticky-cool-thing.localhost:1355` |
+| Feature worktree (branch `feat/cool-thing`) | `http://cool-thing.ticky.localhost:1355` |
 
-The hostname is derived from the git branch name (with common prefixes like `feat/`, `wt/` stripped). Vite runs underneath on `127.0.0.1` with a dynamic port managed by portless — **do not use `localhost:3001` directly**; always use the portless URL shown in the terminal when the server starts.
+The hostname is derived from the git branch name (with common prefixes like `feat/`, `wt/` stripped). Worktree names are nested under `ticky.localhost` so auth cookies are shared across all worktrees. Vite runs underneath on `127.0.0.1` with a dynamic port managed by portless — **do not use `localhost:3001` directly**; always use the portless URL shown in the terminal when the server starts.
 
 ### Testing UI Changes
 
