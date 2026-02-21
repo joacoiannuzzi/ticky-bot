@@ -9,6 +9,8 @@ import {
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getCookie } from "@tanstack/react-start/server";
 import Cookies from "js-cookie";
+import { Suspense } from "react";
+import { ImpersonationBanner } from "@/components/impersonation-banner";
 import Loader from "@/components/loader";
 import { SIDEBAR_COOKIE_NAME } from "@/components/ui/sidebar";
 
@@ -51,6 +53,9 @@ function AuthenticatedLayout() {
     <>
       <SignedIn>
         <Outlet />
+        <Suspense>
+          <ImpersonationBanner />
+        </Suspense>
       </SignedIn>
       <SignedOut>
         <Navigate

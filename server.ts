@@ -719,26 +719,31 @@ async function loadServerHandler(): Promise<ServerHandler | null> {
 async function initializeServer() {
   log.header("Starting Production Server");
 
-  // Load TanStack Start server handler
-  const handler = await loadServerHandler();
-  if (!handler) {
-    process.exit(1);
-  }
-  log.success("TanStack Start application handler initialized");
-
   // Build static routes with intelligent preloading
   const { routes } = await initializeStaticRoutes(CLIENT_DIRECTORY);
 
-  // Create Bun server
+  // Deferred handler — resolves once the TanStack Start handler is loaded
+  const { promise: handlerReady, resolve: resolveHandler } =
+    Promise.withResolvers<ServerHandler | null>();
+
+  // Start the server immediately so /health is available during init
   const server = bun.serve({
     port: SERVER_PORT,
 
     routes: {
+      // Health check for Docker/orchestrator readiness (always available)
+      "/health": () => new Response("OK", { status: 200 }),
+
       // Serve static assets (preloaded or on-demand)
       ...routes,
 
       // Fallback to TanStack Start handler for all other routes
       "/*": async (req: Request) => {
+        const handler = await handlerReady;
+        if (!handler) {
+          return new Response("Service unavailable", { status: 503 });
+        }
+
         const responseResult = await ResultAsync.fromPromise(
           Promise.resolve(handler.fetch(req)),
           (error) => error
@@ -764,6 +769,43 @@ async function initializeServer() {
   });
 
   log.success(`Server listening on http://localhost:${String(server.port)}`);
+
+  // Load TanStack Start server handler (includes bot initialization)
+  const handler = await loadServerHandler();
+  resolveHandler(handler);
+  if (handler) {
+    log.success("TanStack Start application handler initialized");
+  } else {
+    log.error(
+      "Failed to load application handler — server will only serve /health"
+    );
+  }
+
+  // Graceful shutdown: drain active agent sessions before exiting
+  const botModule = await ResultAsync.fromPromise(
+    import("@ticky-bot/bot"),
+    (error) => error
+  );
+
+  const handleShutdown = (signal: string) => {
+    log.info(`Received ${signal}, starting graceful shutdown...`);
+    const shutdownPromise = botModule.isOk()
+      ? botModule.value.botManager.stop()
+      : Promise.resolve();
+
+    shutdownPromise
+      .then(() => {
+        log.success("Graceful shutdown complete");
+        process.exit(0);
+      })
+      .catch((error: unknown) => {
+        log.error(`Error during shutdown: ${String(error)}`);
+        process.exit(1);
+      });
+  };
+
+  process.on("SIGTERM", () => handleShutdown("SIGTERM"));
+  process.on("SIGINT", () => handleShutdown("SIGINT"));
 }
 
 // Initialize the server

@@ -56,6 +56,14 @@ const initBot = (): ResultAsync<BotContext, AppError> =>
       const envConfig = loadConfig();
       const db = createDatabaseContext();
 
+      // Clean up any sessions left running from a previous crash
+      const orphanedCount = await db.failOrphanedSessions();
+      if (orphanedCount > 0) {
+        console.log(
+          `Cleaned up ${String(orphanedCount)} orphaned agent session(s)`
+        );
+      }
+
       // Load Slack settings from DB if not in env
       // AI settings are resolved per-request so users can configure them at runtime
       const config = await loadSlackCredentialsFromDb(envConfig, db);

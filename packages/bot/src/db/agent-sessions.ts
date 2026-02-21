@@ -104,11 +104,26 @@ export const createAgentSessionStore = (_db: DatabaseClient) => {
       .where(eq(agentSession.id, id));
   };
 
+  const failOrphanedSessions = async (): Promise<number> => {
+    const rows = await _db
+      .update(agentSession)
+      .set({
+        status: "failed",
+        errorMessage: "Session orphaned by server shutdown",
+        completedAt: new Date(),
+      })
+      .where(eq(agentSession.status, "running"))
+      .returning({ id: agentSession.id });
+
+    return rows.length;
+  };
+
   return {
     createAgentSession,
     completeAgentSession,
     failAgentSession,
     cancelAgentSession,
+    failOrphanedSessions,
   };
 };
 

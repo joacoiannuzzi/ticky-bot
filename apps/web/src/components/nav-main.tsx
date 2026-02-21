@@ -1,3 +1,4 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   BarChart3,
@@ -14,7 +15,10 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { authClient } from "@/lib/auth-client";
+import {
+  activeMemberQueryOptions,
+  sessionQueryOptions,
+} from "@/lib/auth-query-options";
 import type { FileRouteTypes } from "@/routeTree.gen";
 
 type NavItemUrl = FileRouteTypes["to"];
@@ -34,12 +38,15 @@ const items: NavItem[] = [
   },
 ];
 
-const orgAdminItems: NavItem[] = [
+const orgItems: NavItem[] = [
   {
     titleKey: "Usage",
     url: "/app/organization/usage",
     icon: BarChart3,
   },
+];
+
+const orgAdminItems: NavItem[] = [
   {
     titleKey: "Configuration",
     url: "/app/organization/config",
@@ -105,10 +112,11 @@ function NavItems({ navItems }: { readonly navItems: NavItem[] }) {
 }
 
 export function NavMain() {
-  const session = authClient.useSession();
-  const activeMember = authClient.useActiveMember();
+  const session = useSuspenseQuery(sessionQueryOptions());
+  const activeMember = useSuspenseQuery(activeMemberQueryOptions());
   const isAppAdmin = session.data?.user?.role === "admin";
   const memberRole = activeMember.data?.role;
+  const isOrgMember = Boolean(activeMember.data);
   const isOrgAdmin = memberRole === "owner" || memberRole === "admin";
 
   return (
@@ -117,10 +125,12 @@ export function NavMain() {
         <SidebarGroupLabel>Navigation</SidebarGroupLabel>
         <NavItems navItems={items} />
       </SidebarGroup>
-      {isOrgAdmin && (
+      {isOrgMember && (
         <SidebarGroup>
           <SidebarGroupLabel>Organization</SidebarGroupLabel>
-          <NavItems navItems={orgAdminItems} />
+          <NavItems
+            navItems={isOrgAdmin ? [...orgItems, ...orgAdminItems] : orgItems}
+          />
         </SidebarGroup>
       )}
       {isAppAdmin && (

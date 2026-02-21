@@ -1,20 +1,13 @@
 import { useForm } from "@tanstack/react-form";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  AlertTriangle,
-  Bot,
-  Key,
-  Play,
-  RefreshCw,
-  Shield,
-  Slack,
-  Square,
-  Trash2,
-} from "lucide-react";
-import { useState } from "react";
+import { Key, Shield, Slack, Trash2 } from "lucide-react";
+import { Suspense, useState } from "react";
 import { toast } from "sonner";
 import z from "zod";
+import { AISettingsCard } from "@/components/admin-settings-cards";
+import { BotStatusCard } from "@/components/bot-status-card";
+import { CardSkeleton } from "@/components/card-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,10 +28,17 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { client, orpc, queryClient } from "@/utils/orpc";
-import { AISettingsCard } from "../../../../components/admin-settings-cards";
+import { orpc, queryClient } from "@/utils/orpc";
 
 export const Route = createFileRoute("/app/_sidebar/admin/settings")({
+  loader: ({ context: { queryClient, orpc } }) =>
+    Promise.all([
+      queryClient.ensureQueryData(orpc.admin.getBotStatus.queryOptions()),
+      queryClient.ensureQueryData(orpc.admin.getAISettings.queryOptions()),
+      queryClient.ensureQueryData(
+        orpc.admin.getSlackAppSettings.queryOptions()
+      ),
+    ]),
   component: AdminSettingsPage,
 });
 
@@ -47,20 +47,17 @@ export const Route = createFileRoute("/app/_sidebar/admin/settings")({
 // ============================================================================
 
 function SlackAppSettingsForm({ onSuccess }: { onSuccess: () => void }) {
-  const mutation = useMutation({
-    mutationFn: (value: { appToken: string; signingSecret: string }) =>
-      client.admin.setSlackAppSettings({
-        ...(value.appToken ? { appToken: value.appToken } : {}),
-        ...(value.signingSecret ? { signingSecret: value.signingSecret } : {}),
-      }),
-    onSuccess: () => {
-      toast.success("Slack app settings saved successfully");
-      onSuccess();
-    },
-    onError: (error) => {
-      toast.error(`Failed to save settings: ${error.message}`);
-    },
-  });
+  const mutation = useMutation(
+    orpc.admin.setSlackAppSettings.mutationOptions({
+      onSuccess: () => {
+        toast.success("Slack app settings saved successfully");
+        onSuccess();
+      },
+      onError: (error) => {
+        toast.error(`Failed to save settings: ${error.message}`);
+      },
+    })
+  );
 
   const form = useForm({
     defaultValues: {
@@ -72,7 +69,14 @@ function SlackAppSettingsForm({ onSuccess }: { onSuccess: () => void }) {
         toast.error("Please provide at least one value");
         return;
       }
-      await mutation.mutateAsync(value).catch(() => undefined);
+      await mutation
+        .mutateAsync({
+          ...(value.appToken ? { appToken: value.appToken } : {}),
+          ...(value.signingSecret
+            ? { signingSecret: value.signingSecret }
+            : {}),
+        })
+        .catch(() => undefined);
     },
     validators: {
       onSubmit: z.object({
@@ -105,8 +109,8 @@ function SlackAppSettingsForm({ onSuccess }: { onSuccess: () => void }) {
               value={field.state.value}
             />
             <p className="text-muted-foreground text-xs">
-              Found in Basic Information → App-Level Tokens. Required for Socket
-              Mode.
+              Found in Basic Information &rarr; App-Level Tokens. Required for
+              Socket Mode.
             </p>
           </div>
         )}
@@ -126,8 +130,8 @@ function SlackAppSettingsForm({ onSuccess }: { onSuccess: () => void }) {
               value={field.state.value}
             />
             <p className="text-muted-foreground text-xs">
-              Found in Basic Information → App Credentials. Required for request
-              verification.
+              Found in Basic Information &rarr; App Credentials. Required for
+              request verification.
             </p>
           </div>
         )}
@@ -156,24 +160,23 @@ function SlackAppSettingsForm({ onSuccess }: { onSuccess: () => void }) {
 
 function SlackSettingsCard() {
   const [dialogOpen, setDialogOpen] = useState(false);
-  const slackSettings = useQuery(orpc.admin.getSlackAppSettings.queryOptions());
+  const slackSettings = useSuspenseQuery(
+    orpc.admin.getSlackAppSettings.queryOptions()
+  );
 
-  const deleteMutation = useMutation({
-    mutationFn: () =>
-      client.admin.deleteSlackAppSettings({
-        appToken: true,
-        signingSecret: true,
-      }),
-    onSuccess: () => {
-      toast.success("Slack app settings removed");
-      queryClient.invalidateQueries({
-        queryKey: orpc.admin.getSlackAppSettings.queryOptions().queryKey,
-      });
-    },
-    onError: (error) => {
-      toast.error(`Failed to remove settings: ${error.message}`);
-    },
-  });
+  const deleteMutation = useMutation(
+    orpc.admin.deleteSlackAppSettings.mutationOptions({
+      onSuccess: () => {
+        toast.success("Slack app settings removed");
+        queryClient.invalidateQueries({
+          queryKey: orpc.admin.getSlackAppSettings.queryOptions().queryKey,
+        });
+      },
+      onError: (error) => {
+        toast.error(`Failed to remove settings: ${error.message}`);
+      },
+    })
+  );
 
   const handleFormSuccess = () => {
     setDialogOpen(false);
@@ -182,20 +185,17 @@ function SlackSettingsCard() {
     });
   };
 
-  const data = slackSettings.data;
-  const envAppToken = Boolean(data?.envAppTokenConfigured);
-  const envSigningSecret = Boolean(data?.envSigningSecretConfigured);
+  const { data } = slackSettings;
+  const envAppToken = Boolean(data.envAppTokenConfigured);
+  const envSigningSecret = Boolean(data.envSigningSecretConfigured);
   const envFullyConfigured = envAppToken && envSigningSecret;
 
-  const appTokenSet = Boolean(data?.appTokenConfigured) || envAppToken;
+  const appTokenSet = Boolean(data.appTokenConfigured) || envAppToken;
   const signingSecretSet =
-    Boolean(data?.signingSecretConfigured) || envSigningSecret;
+    Boolean(data.signingSecretConfigured) || envSigningSecret;
   const isConfigured = appTokenSet && signingSecretSet;
 
   const getStatusText = () => {
-    if (slackSettings.isLoading) {
-      return "Loading...";
-    }
     if (envFullyConfigured) {
       return "Configured via .env";
     }
@@ -234,14 +234,14 @@ function SlackSettingsCard() {
           <div className="flex items-center gap-2">
             <span className="text-sm">App Token:</span>
             <Badge variant={appTokenSet ? "secondary" : "outline"}>
-              {getFieldLabel(Boolean(data?.appTokenConfigured), envAppToken)}
+              {getFieldLabel(Boolean(data.appTokenConfigured), envAppToken)}
             </Badge>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-sm">Signing Secret:</span>
             <Badge variant={signingSecretSet ? "secondary" : "outline"}>
               {getFieldLabel(
-                Boolean(data?.signingSecretConfigured),
+                Boolean(data.signingSecretConfigured),
                 envSigningSecret
               )}
             </Badge>
@@ -276,11 +276,16 @@ function SlackSettingsCard() {
                 </DialogContent>
               </Dialog>
 
-              {Boolean(data?.appTokenConfigured) &&
-                Boolean(data?.signingSecretConfigured) && (
+              {Boolean(data.appTokenConfigured) &&
+                Boolean(data.signingSecretConfigured) && (
                   <Button
                     disabled={deleteMutation.isPending}
-                    onClick={() => deleteMutation.mutate()}
+                    onClick={() =>
+                      deleteMutation.mutate({
+                        appToken: true,
+                        signingSecret: true,
+                      })
+                    }
                     variant="destructive"
                   >
                     <Trash2 className="mr-2 h-4 w-4" />
@@ -296,138 +301,6 @@ function SlackSettingsCard() {
             </p>
           </>
         )}
-      </CardContent>
-    </Card>
-  );
-}
-
-// ============================================================================
-// Bot Status Card
-// ============================================================================
-
-function BotStatusCard() {
-  const botStatus = useQuery({
-    ...orpc.admin.getBotStatus.queryOptions(),
-    refetchInterval: 10_000,
-  });
-
-  const invalidate = () =>
-    queryClient.invalidateQueries({
-      queryKey: orpc.admin.getBotStatus.queryOptions().queryKey,
-    });
-
-  const startMutation = useMutation({
-    mutationFn: () => client.admin.startBot(),
-    onSuccess: () => {
-      toast.success("Bot started");
-      invalidate();
-    },
-    onError: (error) => toast.error(`Failed to start bot: ${error.message}`),
-  });
-
-  const stopMutation = useMutation({
-    mutationFn: () => client.admin.stopBot(),
-    onSuccess: () => {
-      toast.success("Bot stopped");
-      invalidate();
-    },
-    onError: (error) => toast.error(`Failed to stop bot: ${error.message}`),
-  });
-
-  const restartMutation = useMutation({
-    mutationFn: () => client.admin.restartBot(),
-    onSuccess: () => {
-      toast.success("Bot restarted");
-      invalidate();
-    },
-    onError: (error) => toast.error(`Failed to restart bot: ${error.message}`),
-  });
-
-  const isLoaded = !botStatus.isLoading && botStatus.data !== undefined;
-  const isRunning = botStatus.data?.running ?? false;
-  const errorMessage = botStatus.data?.error ?? null;
-  const isBusy =
-    startMutation.isPending ||
-    stopMutation.isPending ||
-    restartMutation.isPending;
-
-  const getBadgeVariant = ():
-    | "default"
-    | "secondary"
-    | "destructive"
-    | "outline" => {
-    if (!isLoaded) {
-      return "secondary";
-    }
-    if (errorMessage) {
-      return "destructive";
-    }
-    return isRunning ? "default" : "outline";
-  };
-
-  const getStatusLabel = (): string => {
-    if (!isLoaded) {
-      return "Loading...";
-    }
-    if (errorMessage) {
-      return "Error";
-    }
-    return isRunning ? "Running" : "Stopped";
-  };
-
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Bot className="h-5 w-5" />
-            <CardTitle>Bot Status</CardTitle>
-          </div>
-          <Badge variant={getBadgeVariant()}>{getStatusLabel()}</Badge>
-        </div>
-        <CardDescription>
-          Control the Slack bot lifecycle. Restarting will pick up any new
-          configuration changes.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="flex flex-col gap-3">
-          {errorMessage ? (
-            <div className="flex items-start gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-destructive text-sm">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-          ) : null}
-          <div className="flex gap-2">
-            {isRunning ? (
-              <Button
-                disabled={!isLoaded || isBusy}
-                onClick={() => stopMutation.mutate()}
-                variant="destructive"
-              >
-                <Square className="mr-2 h-4 w-4" />
-                {stopMutation.isPending ? "Stopping..." : "Stop"}
-              </Button>
-            ) : (
-              <Button
-                disabled={!isLoaded || isBusy}
-                onClick={() => startMutation.mutate()}
-                variant="default"
-              >
-                <Play className="mr-2 h-4 w-4" />
-                {startMutation.isPending ? "Starting..." : "Start"}
-              </Button>
-            )}
-            <Button
-              disabled={!isLoaded || isBusy}
-              onClick={() => restartMutation.mutate()}
-              variant="outline"
-            >
-              <RefreshCw className="mr-2 h-4 w-4" />
-              {restartMutation.isPending ? "Restarting..." : "Restart"}
-            </Button>
-          </div>
-        </div>
       </CardContent>
     </Card>
   );
@@ -452,9 +325,15 @@ function AdminSettingsPage() {
       </div>
 
       <div className="grid gap-6">
-        <BotStatusCard />
-        <AISettingsCard />
-        <SlackSettingsCard />
+        <Suspense fallback={<CardSkeleton />}>
+          <BotStatusCard />
+        </Suspense>
+        <Suspense fallback={<CardSkeleton />}>
+          <AISettingsCard />
+        </Suspense>
+        <Suspense fallback={<CardSkeleton />}>
+          <SlackSettingsCard />
+        </Suspense>
       </div>
     </main>
   );
