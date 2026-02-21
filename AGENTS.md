@@ -48,6 +48,14 @@ This project uses **portless** to assign stable local hostnames instead of raw p
 
 The hostname is derived from the git branch name (with common prefixes like `feat/`, `wt/` stripped). Vite runs underneath on `127.0.0.1` with a dynamic port managed by portless — **do not use `localhost:3001` directly**; always use the portless URL shown in the terminal when the server starts.
 
+### Testing UI Changes
+
+After making UI changes, always verify them visually using `agent-browser`:
+
+1. Check if the dev server is already running (look for background tasks or processes on port 1355). If not, start it with `bun run dev` in the background.
+2. Open the portless URL with `agent-browser open http://ticky.localhost:1355` (or the worktree-specific URL).
+3. Use `agent-browser snapshot -i` to inspect the page and verify your changes look correct.
+
 ---
 
 ## Core Principles
