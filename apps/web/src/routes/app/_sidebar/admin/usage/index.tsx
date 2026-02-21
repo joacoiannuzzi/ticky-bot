@@ -1,12 +1,6 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { lazy } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CostByOrgChart } from "@/components/usage/cost-by-org-chart";
-import { DurationTrendChart } from "@/components/usage/duration-trend-chart";
-import { ModelDistributionChart } from "@/components/usage/model-distribution-chart";
-import { SessionsOverTimeChart } from "@/components/usage/sessions-over-time-chart";
-import { StatusDistributionChart } from "@/components/usage/status-distribution-chart";
-import { ToolUsageChart } from "@/components/usage/tool-usage-chart";
-import { TopUsersTable } from "@/components/usage/top-users-table";
 import { UsageSummaryCards } from "@/components/usage/usage-summary-cards";
 import {
   useSuspenseAdminAnalyticsOverview,
@@ -16,6 +10,42 @@ import {
   useSuspenseAdminTopUsers,
   useSuspenseAdminUsageSummary,
 } from "@/hooks/use-agent-sessions";
+
+const SessionsOverTimeChart = lazy(() =>
+  import("@/components/usage/sessions-over-time-chart").then((m) => ({
+    default: m.SessionsOverTimeChart,
+  }))
+);
+const StatusDistributionChart = lazy(() =>
+  import("@/components/usage/status-distribution-chart").then((m) => ({
+    default: m.StatusDistributionChart,
+  }))
+);
+const TopUsersTable = lazy(() =>
+  import("@/components/usage/top-users-table").then((m) => ({
+    default: m.TopUsersTable,
+  }))
+);
+const DurationTrendChart = lazy(() =>
+  import("@/components/usage/duration-trend-chart").then((m) => ({
+    default: m.DurationTrendChart,
+  }))
+);
+const CostByOrgChart = lazy(() =>
+  import("@/components/usage/cost-by-org-chart").then((m) => ({
+    default: m.CostByOrgChart,
+  }))
+);
+const ModelDistributionChart = lazy(() =>
+  import("@/components/usage/model-distribution-chart").then((m) => ({
+    default: m.ModelDistributionChart,
+  }))
+);
+const ToolUsageChart = lazy(() =>
+  import("@/components/usage/tool-usage-chart").then((m) => ({
+    default: m.ToolUsageChart,
+  }))
+);
 
 const parentRoute = getRouteApi("/app/_sidebar/admin/usage");
 

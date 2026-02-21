@@ -1,4 +1,4 @@
-import { useForm } from "@tanstack/react-form";
+import { useForm, useStore } from "@tanstack/react-form";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Settings2, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -56,8 +56,6 @@ function AISettingsForm({
   currentProvider: string;
   currentModel: string | null;
 }) {
-  const [selectedProvider, setSelectedProvider] = useState(currentProvider);
-
   const mutation = useMutation(
     orpc.admin.setAISettings.mutationOptions({
       onSuccess: () => {
@@ -100,6 +98,7 @@ function AISettingsForm({
     },
   });
 
+  const selectedProvider = useStore(form.store, (s) => s.values.provider);
   const providerInfo = AI_PROVIDERS.find((p) => p.value === selectedProvider);
   return (
     <form
@@ -117,7 +116,6 @@ function AISettingsForm({
             <Select
               onValueChange={(value) => {
                 field.handleChange(value);
-                setSelectedProvider(value);
                 form.setFieldValue("model", "");
               }}
               value={field.state.value}

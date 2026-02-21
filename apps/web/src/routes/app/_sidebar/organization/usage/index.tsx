@@ -1,10 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { lazy } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DurationTrendChart } from "@/components/usage/duration-trend-chart";
-import { SessionsOverTimeChart } from "@/components/usage/sessions-over-time-chart";
-import { StatusDistributionChart } from "@/components/usage/status-distribution-chart";
-import { TopUsersTable } from "@/components/usage/top-users-table";
 import { UsageSummaryCards } from "@/components/usage/usage-summary-cards";
 import {
   useSuspenseAnalyticsOverview,
@@ -13,6 +10,27 @@ import {
   useSuspenseUsageSummary,
 } from "@/hooks/use-agent-sessions";
 import { activeMemberQueryOptions } from "@/lib/auth-query-options";
+
+const SessionsOverTimeChart = lazy(() =>
+  import("@/components/usage/sessions-over-time-chart").then((m) => ({
+    default: m.SessionsOverTimeChart,
+  }))
+);
+const StatusDistributionChart = lazy(() =>
+  import("@/components/usage/status-distribution-chart").then((m) => ({
+    default: m.StatusDistributionChart,
+  }))
+);
+const TopUsersTable = lazy(() =>
+  import("@/components/usage/top-users-table").then((m) => ({
+    default: m.TopUsersTable,
+  }))
+);
+const DurationTrendChart = lazy(() =>
+  import("@/components/usage/duration-trend-chart").then((m) => ({
+    default: m.DurationTrendChart,
+  }))
+);
 
 const parentRoute = getRouteApi("/app/_sidebar/organization/usage");
 
