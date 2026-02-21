@@ -358,7 +358,7 @@ function OrganizationConfigPage() {
 
   return (
     <main className="container mx-auto h-full overflow-y-auto p-4 md:p-6">
-      <Suspense fallback={<Loader />}>
+      <Suspense fallback={<Loader className="pt-4" size="sm" />}>
         <OrgConfigContent organizationId={activeOrgId} />
       </Suspense>
     </main>
