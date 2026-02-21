@@ -10,3 +10,10 @@ services:
     environment:
       - NODE_ENV=production
     restart: unless-stopped
+    stop_grace_period: 120s
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:3001/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

@@ -6,8 +6,10 @@
 import type { BotContext } from "@bot/bot/state";
 import {
   getSharedBot,
+  getSharedDraining,
   getSharedError,
   setSharedBot,
+  setSharedDraining,
   setSharedError,
 } from "@bot/manager.mutable";
 import type { AppError } from "@bot/utils/errors";
@@ -17,7 +19,9 @@ import { z } from "zod";
 /** Zod schema for bot status */
 const botStatusSchema = z.object({
   running: z.boolean(),
+  draining: z.boolean(),
   error: z.string().nullable(),
+  activeSessionCount: z.number(),
 });
 
 export type BotStatus = z.infer<typeof botStatusSchema>;
@@ -61,8 +65,10 @@ export const createBotManager = (
     if (!bot) {
       return;
     }
+    setSharedDraining(true);
     await bot.stop();
     setSharedBot(null);
+    setSharedDraining(false);
     setSharedError(null);
     console.log("🛑 Bot manager: bot stopped and instance discarded");
   };
@@ -90,7 +96,9 @@ export const createBotManager = (
     restart,
     getStatus: () => ({
       running: getSharedBot() !== null,
+      draining: getSharedDraining(),
       error: getSharedError(),
+      activeSessionCount: getSharedBot()?.runtime.getActiveAgentCount() ?? 0,
     }),
   };
 };

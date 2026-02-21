@@ -192,6 +192,7 @@ export interface DatabaseContext {
     usage?: AgentSessionUsage
   ) => Promise<void>;
   cancelAgentSession: (id: string, usage?: AgentSessionUsage) => Promise<void>;
+  failOrphanedSessions: () => Promise<number>;
   // Global app settings
   getSlackAppToken: () => Promise<string | null>;
   getSlackSigningSecret: () => Promise<string | null>;

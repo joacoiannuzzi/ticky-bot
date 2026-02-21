@@ -1,17 +1,7 @@
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  AlertTriangle,
-  Bot,
-  Key,
-  Play,
-  RefreshCw,
-  Shield,
-  Slack,
-  Square,
-  Trash2,
-} from "lucide-react";
+import { Key, Shield, Slack, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import z from "zod";
@@ -37,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { client, orpc, queryClient } from "@/utils/orpc";
 import { AISettingsCard } from "../../../../components/admin-settings-cards";
+import { BotStatusCard } from "../../../../components/bot-status-card";
 
 export const Route = createFileRoute("/app/_sidebar/admin/settings")({
   component: AdminSettingsPage,
@@ -296,138 +287,6 @@ function SlackSettingsCard() {
             </p>
           </>
         )}
-      </CardContent>
-    </Card>
-  );
-}
-
-// ============================================================================
-// Bot Status Card
-// ============================================================================
-
-function BotStatusCard() {
-  const botStatus = useQuery({
-    ...orpc.admin.getBotStatus.queryOptions(),
-    refetchInterval: 10_000,
-  });
-
-  const invalidate = () =>
-    queryClient.invalidateQueries({
-      queryKey: orpc.admin.getBotStatus.queryOptions().queryKey,
-    });
-
-  const startMutation = useMutation({
-    mutationFn: () => client.admin.startBot(),
-    onSuccess: () => {
-      toast.success("Bot started");
-      invalidate();
-    },
-    onError: (error) => toast.error(`Failed to start bot: ${error.message}`),
-  });
-
-  const stopMutation = useMutation({
-    mutationFn: () => client.admin.stopBot(),
-    onSuccess: () => {
-      toast.success("Bot stopped");
-      invalidate();
-    },
-    onError: (error) => toast.error(`Failed to stop bot: ${error.message}`),
-  });
-
-  const restartMutation = useMutation({
-    mutationFn: () => client.admin.restartBot(),
-    onSuccess: () => {
-      toast.success("Bot restarted");
-      invalidate();
-    },
-    onError: (error) => toast.error(`Failed to restart bot: ${error.message}`),
-  });
-
-  const isLoaded = !botStatus.isLoading && botStatus.data !== undefined;
-  const isRunning = botStatus.data?.running ?? false;
-  const errorMessage = botStatus.data?.error ?? null;
-  const isBusy =
-    startMutation.isPending ||
-    stopMutation.isPending ||
-    restartMutation.isPending;
-
-  const getBadgeVariant = ():
-    | "default"
-    | "secondary"
-    | "destructive"
-    | "outline" => {
-    if (!isLoaded) {
-      return "secondary";
-    }
-    if (errorMessage) {
-      return "destructive";
-    }
-    return isRunning ? "default" : "outline";
-  };
-
-  const getStatusLabel = (): string => {
-    if (!isLoaded) {
-      return "Loading...";
-    }
-    if (errorMessage) {
-      return "Error";
-    }
-    return isRunning ? "Running" : "Stopped";
-  };
-
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Bot className="h-5 w-5" />
-            <CardTitle>Bot Status</CardTitle>
-          </div>
-          <Badge variant={getBadgeVariant()}>{getStatusLabel()}</Badge>
-        </div>
-        <CardDescription>
-          Control the Slack bot lifecycle. Restarting will pick up any new
-          configuration changes.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="flex flex-col gap-3">
-          {errorMessage ? (
-            <div className="flex items-start gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-destructive text-sm">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-          ) : null}
-          <div className="flex gap-2">
-            {isRunning ? (
-              <Button
-                disabled={!isLoaded || isBusy}
-                onClick={() => stopMutation.mutate()}
-                variant="destructive"
-              >
-                <Square className="mr-2 h-4 w-4" />
-                {stopMutation.isPending ? "Stopping..." : "Stop"}
-              </Button>
-            ) : (
-              <Button
-                disabled={!isLoaded || isBusy}
-                onClick={() => startMutation.mutate()}
-                variant="default"
-              >
-                <Play className="mr-2 h-4 w-4" />
-                {startMutation.isPending ? "Starting..." : "Start"}
-              </Button>
-            )}
-            <Button
-              disabled={!isLoaded || isBusy}
-              onClick={() => restartMutation.mutate()}
-              variant="outline"
-            >
-              <RefreshCw className="mr-2 h-4 w-4" />
-              {restartMutation.isPending ? "Restarting..." : "Restart"}
-            </Button>
-          </div>
-        </div>
       </CardContent>
     </Card>
   );

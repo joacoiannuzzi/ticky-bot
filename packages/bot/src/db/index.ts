@@ -27,6 +27,7 @@ export const createDatabaseContext = (): DatabaseContext => {
     completeAgentSession,
     failAgentSession,
     cancelAgentSession,
+    failOrphanedSessions,
   } = createAgentSessionStore(db);
   const {
     getSlackAppToken,
@@ -51,6 +52,7 @@ export const createDatabaseContext = (): DatabaseContext => {
     completeAgentSession,
     failAgentSession,
     cancelAgentSession,
+    failOrphanedSessions,
     getSlackAppToken,
     getSlackSigningSecret,
     getAISettings,
