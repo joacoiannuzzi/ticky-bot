@@ -403,7 +403,7 @@ const handleTicketRequest = (
       return okAsync(undefined);
     }
 
-    const abortController = bot.runtime.registerAgent(event.ts);
+    const abortController = bot.runtime.registerAgent(event.ts, event.channel);
     const teamIdResult = getTeamIdFromEvent(event);
     if (teamIdResult.isErr()) {
       return errAsync(teamIdResult.error);

@@ -7,8 +7,18 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import {
+  activeMemberQueryOptions,
+  sessionQueryOptions,
+} from "@/lib/auth-query-options";
 
 export const Route = createFileRoute("/app/_sidebar")({
+  loader: async ({ context: { queryClient, session } }) => {
+    if (session) {
+      queryClient.setQueryData(sessionQueryOptions().queryKey, session);
+    }
+    await queryClient.ensureQueryData(activeMemberQueryOptions());
+  },
   pendingComponent: () => <Loader />,
   component: SidebarLayout,
 });

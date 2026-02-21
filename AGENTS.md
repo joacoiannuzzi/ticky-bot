@@ -387,6 +387,12 @@ Most formatting and common issues are automatically fixed by Biome. Run `bun x u
 
 ---
 
+## React Doctor
+
+After making React changes, run `/react-doctor` to catch common issues early. Use it when reviewing code, finishing a feature, or fixing bugs in React components.
+
+---
+
 ## Browser Automation
 
 Use `agent-browser` for web automation. Run `agent-browser --help` for all commands.

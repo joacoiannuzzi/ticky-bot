@@ -53,7 +53,7 @@ interface Session {
 
 interface DeleteMutationPayload {
   readonly sessionId: string;
-  readonly sessionOrgId: string;
+  readonly organizationId: string;
 }
 
 interface SessionsTableProps {
@@ -223,7 +223,7 @@ export function SessionsTable({
                             onClick={() =>
                               deleteMutation.mutate({
                                 sessionId: session.id,
-                                sessionOrgId: session.organizationId ?? "",
+                                organizationId: session.organizationId ?? "",
                               })
                             }
                             variant="destructive"

@@ -22,11 +22,23 @@ export interface ReactionTracker {
   readonly deleteIndex: (key: string) => void;
 }
 
+export interface ActiveAgentEntry {
+  readonly threadTs: string;
+  readonly channelId: string;
+}
+
 export interface RuntimeState {
-  readonly registerAgent: (threadTs: string) => AbortController;
+  readonly registerAgent: (
+    threadTs: string,
+    channelId: string
+  ) => AbortController;
   readonly cancelAgent: (threadTs: string) => boolean;
   readonly unregisterAgent: (threadTs: string) => void;
   readonly isAgentRunning: (threadTs: string) => boolean;
+  readonly getActiveAgentCount: () => number;
+  readonly getActiveAgentEntries: () => readonly ActiveAgentEntry[];
+  readonly abortAllAgents: () => void;
+  readonly waitForAllAgents: (timeoutMs: number) => Promise<boolean>;
   readonly reactions: ReactionTracker;
 }
 
@@ -61,25 +73,33 @@ const createReactionTracker = (): ReactionTracker => {
   };
 };
 
+const DRAIN_POLL_INTERVAL_MS = 500;
+
 export const createRuntimeState = (): RuntimeState => {
-  const runningAgents = new Map<string, AbortController>();
+  const runningAgents = new Map<
+    string,
+    { controller: AbortController; channelId: string }
+  >();
   const reactions = createReactionTracker();
 
   const cancelAgent = (threadTs: string): boolean => {
-    const controller = runningAgents.get(threadTs);
-    if (!controller) {
+    const entry = runningAgents.get(threadTs);
+    if (!entry) {
       return false;
     }
 
-    controller.abort();
+    entry.controller.abort();
     runningAgents.delete(threadTs);
     return true;
   };
 
-  const registerAgent = (threadTs: string): AbortController => {
+  const registerAgent = (
+    threadTs: string,
+    channelId: string
+  ): AbortController => {
     cancelAgent(threadTs);
     const controller = new AbortController();
-    runningAgents.set(threadTs, controller);
+    runningAgents.set(threadTs, { controller, channelId });
     return controller;
   };
 
@@ -90,11 +110,51 @@ export const createRuntimeState = (): RuntimeState => {
   const isAgentRunning = (threadTs: string): boolean =>
     runningAgents.has(threadTs);
 
+  const getActiveAgentCount = (): number => runningAgents.size;
+
+  const getActiveAgentEntries = (): readonly ActiveAgentEntry[] =>
+    [...runningAgents.entries()].map(([threadTs, { channelId }]) => ({
+      threadTs,
+      channelId,
+    }));
+
+  const abortAllAgents = (): void => {
+    for (const { controller } of runningAgents.values()) {
+      controller.abort();
+    }
+    runningAgents.clear();
+  };
+
+  const waitForAllAgents = (timeoutMs: number): Promise<boolean> =>
+    new Promise((resolve) => {
+      if (runningAgents.size === 0) {
+        resolve(true);
+        return;
+      }
+
+      const deadline = Date.now() + timeoutMs;
+      const poll = setInterval(() => {
+        if (runningAgents.size === 0) {
+          clearInterval(poll);
+          resolve(true);
+          return;
+        }
+        if (Date.now() >= deadline) {
+          clearInterval(poll);
+          resolve(false);
+        }
+      }, DRAIN_POLL_INTERVAL_MS);
+    });
+
   return {
     registerAgent,
     cancelAgent,
     unregisterAgent,
     isAgentRunning,
+    getActiveAgentCount,
+    getActiveAgentEntries,
+    abortAllAgents,
+    waitForAllAgents,
     reactions,
   };
 };

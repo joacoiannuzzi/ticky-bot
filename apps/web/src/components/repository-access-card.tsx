@@ -21,6 +21,8 @@ export interface GitHubRepositoryAccessProps {
   envRepos?: readonly string[];
 }
 
+const EMPTY_STRINGS: readonly string[] = [];
+
 const getSelectLabel = (
   connected: boolean,
   count: number,
@@ -42,8 +44,8 @@ export function GitHubRepositoryAccess({
   githubConnected,
   settings,
   onSettingsUpdated,
-  envOrgs = [],
-  envRepos = [],
+  envOrgs = EMPTY_STRINGS,
+  envRepos = EMPTY_STRINGS,
 }: GitHubRepositoryAccessProps) {
   const hasEnvOrgs = envOrgs.length > 0;
   const hasEnvRepos = envRepos.length > 0;

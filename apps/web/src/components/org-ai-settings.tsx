@@ -1,5 +1,5 @@
-import { useForm } from "@tanstack/react-form";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useForm, useStore } from "@tanstack/react-form";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Settings2, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -31,7 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { client, orpc, queryClient } from "@/utils/orpc";
+import { orpc, queryClient } from "@/utils/orpc";
 
 const AI_PROVIDERS = [
   { value: "openrouter", label: "OpenRouter", placeholder: "sk-or-..." },
@@ -54,26 +54,17 @@ function OrgAISettingsForm({
   readonly currentModel: string | null;
   readonly organizationId: string;
 }) {
-  const [selectedProvider, setSelectedProvider] = useState(currentProvider);
-
-  const mutation = useMutation({
-    mutationFn: (value: { provider: string; apiKey: string; model: string }) =>
-      client.organization.setAISettings({
-        organizationId,
-        ...(value.provider && isAIProvider(value.provider)
-          ? { provider: value.provider }
-          : {}),
-        ...(value.apiKey ? { apiKey: value.apiKey } : {}),
-        ...(value.model ? { model: value.model } : {}),
-      }),
-    onSuccess: () => {
-      toast.success("AI settings saved successfully");
-      onSuccess();
-    },
-    onError: (error) => {
-      toast.error(`Failed to save settings: ${error.message}`);
-    },
-  });
+  const mutation = useMutation(
+    orpc.organization.setAISettings.mutationOptions({
+      onSuccess: () => {
+        toast.success("AI settings saved successfully");
+        onSuccess();
+      },
+      onError: (error) => {
+        toast.error(`Failed to save settings: ${error.message}`);
+      },
+    })
+  );
 
   const form = useForm({
     defaultValues: {
@@ -86,7 +77,16 @@ function OrgAISettingsForm({
         toast.error("Please provide at least one value");
         return;
       }
-      await mutation.mutateAsync(value).catch(() => undefined);
+      await mutation
+        .mutateAsync({
+          organizationId,
+          ...(value.provider && isAIProvider(value.provider)
+            ? { provider: value.provider }
+            : {}),
+          ...(value.apiKey ? { apiKey: value.apiKey } : {}),
+          ...(value.model ? { model: value.model } : {}),
+        })
+        .catch(() => undefined);
     },
     validators: {
       onSubmit: z.object({
@@ -97,6 +97,7 @@ function OrgAISettingsForm({
     },
   });
 
+  const selectedProvider = useStore(form.store, (s) => s.values.provider);
   const providerInfo = AI_PROVIDERS.find((p) => p.value === selectedProvider);
   return (
     <form
@@ -114,7 +115,6 @@ function OrgAISettingsForm({
             <Select
               onValueChange={(value) => {
                 field.handleChange(value);
-                setSelectedProvider(value);
                 form.setFieldValue("model", "");
               }}
               value={field.state.value}
@@ -195,31 +195,27 @@ export function OrgAISettingsCard({
   readonly organizationId: string;
 }) {
   const [dialogOpen, setDialogOpen] = useState(false);
-  const aiSettings = useQuery({
-    ...orpc.organization.getAISettings.queryOptions({
+  const aiSettings = useSuspenseQuery(
+    orpc.organization.getAISettings.queryOptions({
       input: { organizationId },
-    }),
-    enabled: Boolean(organizationId),
-  });
+    })
+  );
 
-  const deleteMutation = useMutation({
-    mutationFn: () =>
-      client.organization.deleteAISettings({
-        organizationId,
-        apiKey: true,
-      }),
-    onSuccess: () => {
-      toast.success("AI API key removed");
-      queryClient.invalidateQueries({
-        queryKey: orpc.organization.getAISettings.queryOptions({
-          input: { organizationId },
-        }).queryKey,
-      });
-    },
-    onError: (error) => {
-      toast.error(`Failed to remove settings: ${error.message}`);
-    },
-  });
+  const deleteMutation = useMutation(
+    orpc.organization.deleteAISettings.mutationOptions({
+      onSuccess: () => {
+        toast.success("AI API key removed");
+        queryClient.invalidateQueries({
+          queryKey: orpc.organization.getAISettings.queryOptions({
+            input: { organizationId },
+          }).queryKey,
+        });
+      },
+      onError: (error) => {
+        toast.error(`Failed to remove settings: ${error.message}`);
+      },
+    })
+  );
 
   const handleFormSuccess = () => {
     setDialogOpen(false);
@@ -230,27 +226,18 @@ export function OrgAISettingsCard({
     });
   };
 
-  const data = aiSettings.data;
-  const allowCustomAI = data?.allowCustomAI ?? false;
-  const isConfigured = Boolean(data?.apiKeyConfigured);
+  const { data } = aiSettings;
+  const allowCustomAI = data.allowCustomAI ?? false;
+  const isConfigured = Boolean(data.apiKeyConfigured);
 
   if (!allowCustomAI) {
     return null;
   }
 
-  const getStatusText = () => {
-    if (aiSettings.isLoading) {
-      return "Loading...";
-    }
-    if (isConfigured) {
-      return "Configured";
-    }
-    return "Using global";
-  };
-  const statusText = getStatusText();
+  const statusText = isConfigured ? "Configured" : "Using global";
 
   const providerLabel =
-    AI_PROVIDERS.find((p) => p.value === data?.provider)?.label ?? "OpenRouter";
+    AI_PROVIDERS.find((p) => p.value === data.provider)?.label ?? "OpenRouter";
 
   return (
     <Card>
@@ -283,7 +270,7 @@ export function OrgAISettingsCard({
           </div>
           <div className="flex items-center gap-2">
             <span className="text-sm">Model:</span>
-            <Badge variant="outline">{data?.model ?? "Default"}</Badge>
+            <Badge variant="outline">{data.model ?? "Default"}</Badge>
           </div>
         </div>
 
@@ -304,8 +291,8 @@ export function OrgAISettingsCard({
                 </DialogDescription>
               </DialogHeader>
               <OrgAISettingsForm
-                currentModel={data?.model ?? null}
-                currentProvider={data?.provider ?? "openrouter"}
+                currentModel={data.model ?? null}
+                currentProvider={data.provider ?? "openrouter"}
                 onSuccess={handleFormSuccess}
                 organizationId={organizationId}
               />
@@ -315,7 +302,9 @@ export function OrgAISettingsCard({
           {isConfigured && (
             <Button
               disabled={deleteMutation.isPending}
-              onClick={() => deleteMutation.mutate()}
+              onClick={() =>
+                deleteMutation.mutate({ organizationId, apiKey: true })
+              }
               variant="destructive"
             >
               <Trash2 className="mr-2 h-4 w-4" />

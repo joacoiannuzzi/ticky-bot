@@ -249,15 +249,15 @@ export const adminRouter = {
     return manager.getStatus();
   }),
 
-  stopBot: adminProcedure.handler(async ({ context }) => {
+  stopBot: adminProcedure.handler(({ context }) => {
     const manager = requireBotManager(context.botManager);
-    await manager.stop();
+    manager.stop().catch(() => undefined);
     return manager.getStatus();
   }),
 
-  restartBot: adminProcedure.handler(async ({ context }) => {
+  restartBot: adminProcedure.handler(({ context }) => {
     const manager = requireBotManager(context.botManager);
-    await manager.restart();
+    manager.restart().catch(() => undefined);
     return manager.getStatus();
   }),
 

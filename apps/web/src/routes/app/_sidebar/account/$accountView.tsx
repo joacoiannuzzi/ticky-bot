@@ -15,7 +15,7 @@ function RouteComponent() {
 
   if (appConfig.appMode === "standalone") {
     return (
-      <main className="container mx-auto h-full overflow-y-scroll pt-4">
+      <main className="container mx-auto mt-6 h-full space-y-5 overflow-y-scroll px-6">
         <AccountSettingsCards />
         <SecuritySettingsCards />
       </main>

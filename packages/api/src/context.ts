@@ -4,7 +4,9 @@ import { auth } from "@ticky-bot/auth";
 export interface BotManagerRef {
   readonly getStatus: () => {
     readonly running: boolean;
+    readonly draining: boolean;
     readonly error: string | null;
+    readonly activeSessionCount: number;
   };
   readonly start: () => Promise<void>;
   readonly stop: () => Promise<void>;

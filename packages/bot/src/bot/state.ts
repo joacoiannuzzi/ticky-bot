@@ -30,6 +30,10 @@ export interface AIModelInfo {
   readonly provider: string;
 }
 
+export interface StopOptions {
+  readonly drainTimeoutMs?: number;
+}
+
 export interface BotContext {
   slack: App | null;
   config: BotConfig;
@@ -44,7 +48,7 @@ export interface BotContext {
     teamId: string,
     options?: { forceRefresh?: boolean }
   ) => ResultAsync<JiraClientResult, AppError>;
-  stop: () => Promise<void>;
+  stop: (options?: StopOptions) => Promise<void>;
 }
 
 const createSlackInstallationLookup =
@@ -169,9 +173,58 @@ export const createBot = (
     getGitHubClient: (teamId) => createGitHubClientForTeam(teamId, config, db),
     getJiraClient: (teamId, options) =>
       createJiraClientForTeam(teamId, config, db, options),
-    stop: async () => {
+    stop: async (options?: StopOptions) => {
+      const DEFAULT_DRAIN_TIMEOUT_MS = 100_000;
+      const drainTimeoutMs =
+        options?.drainTimeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
+
+      if (runtime.getActiveAgentCount() === 0) {
+        if (app) {
+          await stopSlackApp(app);
+        }
+        return;
+      }
+
+      console.log(
+        `Draining ${String(runtime.getActiveAgentCount())} active agent(s) (timeout: ${String(drainTimeoutMs)}ms)...`
+      );
+      const drained = await runtime.waitForAllAgents(drainTimeoutMs);
+
+      if (drained) {
+        console.log("All agents finished gracefully");
+        if (app) {
+          await stopSlackApp(app);
+        }
+        return;
+      }
+
+      // Timeout — abort remaining agents and notify users
+      const entries = runtime.getActiveAgentEntries();
+      console.log(
+        `Drain timeout: aborting ${String(entries.length)} remaining agent(s)`
+      );
+      runtime.abortAllAgents();
+
+      // Best-effort Slack notifications before disconnecting
       if (app) {
+        await Promise.allSettled(
+          entries.map((entry) =>
+            app.client.chat.postMessage({
+              channel: entry.channelId,
+              thread_ts: entry.threadTs,
+              text: "This operation was interrupted due to a server restart. Please try again.",
+            })
+          )
+        );
         await stopSlackApp(app);
+      }
+
+      // Clean up orphaned DB sessions
+      const orphanedCount = await db.failOrphanedSessions();
+      if (orphanedCount > 0) {
+        console.log(
+          `Marked ${String(orphanedCount)} orphaned session(s) as failed`
+        );
       }
     },
   };
