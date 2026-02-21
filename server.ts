@@ -677,6 +677,7 @@ interface ServerHandler {
 
 interface ServerModule {
   default: ServerHandler;
+  shutdown?: () => Promise<void>;
 }
 
 function isServerHandler(value: unknown): value is ServerHandler {
@@ -695,7 +696,7 @@ function isServerModule(value: unknown): value is ServerModule {
   return isServerHandler(defaultExport);
 }
 
-async function loadServerHandler(): Promise<ServerHandler | null> {
+async function loadServerModule(): Promise<ServerModule | null> {
   const result = await ResultAsync.fromPromise(
     import(pathToFileURL(SERVER_ENTRY_POINT).href),
     (error) => error
@@ -704,7 +705,7 @@ async function loadServerHandler(): Promise<ServerHandler | null> {
   return result.match(
     (moduleValue: unknown) => {
       if (isServerModule(moduleValue)) {
-        return moduleValue.default;
+        return moduleValue;
       }
       log.error("Server handler module is missing a default export");
       return null;
@@ -771,9 +772,9 @@ async function initializeServer() {
   log.success(`Server listening on http://localhost:${String(server.port)}`);
 
   // Load TanStack Start server handler (includes bot initialization)
-  const handler = await loadServerHandler();
-  resolveHandler(handler);
-  if (handler) {
+  const serverModule = await loadServerModule();
+  resolveHandler(serverModule ? serverModule.default : null);
+  if (serverModule) {
     log.success("TanStack Start application handler initialized");
   } else {
     log.error(
@@ -782,16 +783,9 @@ async function initializeServer() {
   }
 
   // Graceful shutdown: drain active agent sessions before exiting
-  const botModule = await ResultAsync.fromPromise(
-    import("@ticky-bot/bot"),
-    (error) => error
-  );
-
   const handleShutdown = (signal: string) => {
     log.info(`Received ${signal}, starting graceful shutdown...`);
-    const shutdownPromise = botModule.isOk()
-      ? botModule.value.botManager.stop()
-      : Promise.resolve();
+    const shutdownPromise = serverModule?.shutdown?.() ?? Promise.resolve();
 
     shutdownPromise
       .then(() => {
