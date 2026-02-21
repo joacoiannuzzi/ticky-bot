@@ -80,6 +80,7 @@ const trustedOrigins = Array.from(
     [
       env.APP_BASE_URL,
       env.NODE_ENV === "development" ? "http://localhost:3001" : null,
+      env.NODE_ENV === "development" ? "http://*.localhost:1355" : null,
     ]
       .filter((origin) => origin !== null)
       .flatMap((origin) => origin.split(","))
