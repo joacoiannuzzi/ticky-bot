@@ -16,6 +16,7 @@ interface OrganizationInvitationProps {
   readonly inviterEmail: string;
   readonly organizationName: string;
   readonly inviteLink: string;
+  readonly role?: string;
 }
 
 const main = {
@@ -74,6 +75,7 @@ export const OrganizationInvitation = ({
   inviterEmail,
   organizationName,
   inviteLink,
+  role,
 }: OrganizationInvitationProps): React.ReactElement => (
   <Html>
     <Head />
@@ -85,8 +87,8 @@ export const OrganizationInvitation = ({
         <Heading style={heading}>You've been invited</Heading>
         <Text style={text}>
           <strong>{inviterName}</strong> ({inviterEmail}) has invited you to
-          join the <strong>{organizationName}</strong> organization on Ticky
-          Bot.
+          join the <strong>{organizationName}</strong> organization on Ticky Bot
+          {role ? ` as a ${role}` : ""}.
         </Text>
         <Section style={{ textAlign: "center" as const, margin: "32px 0" }}>
           <Button href={inviteLink} style={button}>
