@@ -31,6 +31,25 @@ Run `bun run check` to execute all checks at once.
 
 ---
 
+## Development Server
+
+Start the dev server from the project root:
+
+```bash
+bun run dev
+```
+
+This project uses **portless** to assign stable local hostnames instead of raw ports. The dev server URL depends on the current git worktree:
+
+| Context | URL |
+|---------|-----|
+| Main worktree | `http://ticky.localhost:1355` |
+| Feature worktree (branch `feat/cool-thing`) | `http://ticky-cool-thing.localhost:1355` |
+
+The hostname is derived from the git branch name (with common prefixes like `feat/`, `wt/` stripped). Vite runs underneath on `127.0.0.1` with a dynamic port managed by portless — **do not use `localhost:3001` directly**; always use the portless URL shown in the terminal when the server starts.
+
+---
+
 ## Core Principles
 
 Write code that is **accessible, performant, type-safe, and maintainable**. Focus on clarity and explicit intent over brevity.
