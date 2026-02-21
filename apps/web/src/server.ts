@@ -39,3 +39,6 @@ if (import.meta.hot) {
 
 // Export the TanStack Start handler after bot initialization
 export { default } from "@tanstack/react-start/server-entry";
+
+// Export shutdown hook for production server (root server.ts)
+export const shutdown = (): Promise<void> => botManager.stop();
