@@ -1,7 +1,7 @@
 import "./index.css";
 
 import { createRouter } from "@tanstack/react-router";
-import { routerWithQueryClient } from "@tanstack/react-router-with-query";
+import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import Loader from "./components/loader";
 import { routeTree } from "./routeTree.gen";
 import { orpc, queryClient } from "./utils/orpc";
@@ -22,7 +22,8 @@ export const getRouter = () => {
       </div>
     ),
   });
-  return routerWithQueryClient(router, queryClient);
+  setupRouterSsrQueryIntegration({ router, queryClient });
+  return router;
 };
 
 declare module "@tanstack/react-router" {

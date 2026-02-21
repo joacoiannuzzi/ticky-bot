@@ -12,6 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { authClient } from "@/lib/auth-client";
+import { sessionQueryOptions } from "@/lib/auth-query-options";
 import type { DetailItem } from "@/utils/config-helpers";
 import {
   buildSlackUserDetails,
@@ -134,7 +135,7 @@ function UserOAuthCard({
 }
 
 function IntegrationsPage() {
-  const session = authClient.useSession();
+  const session = useSuspenseQuery(sessionQueryOptions());
   const userEmail = session.data?.user?.email;
 
   const linkedAccounts = useQuery({

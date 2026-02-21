@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Building2, Shield, UserCog } from "lucide-react";
 import { Suspense, useState } from "react";
@@ -23,13 +23,20 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { authClient } from "@/lib/auth-client";
+import {
+  adminUsersQueryOptions,
+  sessionQueryOptions,
+} from "@/lib/auth-query-options";
 import { orpc, queryClient } from "@/utils/orpc";
 
 export const Route = createFileRoute("/app/_sidebar/admin/directory")({
   loader: ({ context: { queryClient, orpc } }) =>
-    queryClient.ensureQueryData(
-      orpc.admin.listOrganizationsWithMembers.queryOptions()
-    ),
+    Promise.all([
+      queryClient.ensureQueryData(
+        orpc.admin.listOrganizationsWithMembers.queryOptions()
+      ),
+      queryClient.ensureQueryData(adminUsersQueryOptions()),
+    ]),
   component: AdminDirectoryPage,
 });
 
@@ -76,11 +83,15 @@ const parseDirectoryUser = (value: unknown): DirectoryUser | null => {
 };
 
 const normalizeDirectoryUsers = (value: unknown): readonly DirectoryUser[] => {
-  if (!(isRecord(value) && "data" in value && isRecord(value.data))) {
+  if (!isRecord(value)) {
     return [];
   }
 
-  const users = value.data.users;
+  // Server API returns { users: [...] } directly
+  // Client API wraps in { data: { users: [...] } }
+  const container =
+    "data" in value && isRecord(value.data) ? value.data : value;
+  const users = container.users;
   if (!Array.isArray(users)) {
     return [];
   }
@@ -91,18 +102,8 @@ const normalizeDirectoryUsers = (value: unknown): readonly DirectoryUser[] => {
 };
 
 function UserManagementCard() {
-  const session = authClient.useSession();
-  const usersQuery = useQuery({
-    queryKey: ["admin-users"],
-    queryFn: () =>
-      authClient.admin.listUsers({
-        query: {
-          limit: 200,
-          sortBy: "createdAt",
-          sortDirection: "desc",
-        },
-      }),
-  });
+  const session = useSuspenseQuery(sessionQueryOptions());
+  const usersQuery = useSuspenseQuery(adminUsersQueryOptions());
   const [pendingRoles, setPendingRoles] = useState<Record<string, AppRole>>({});
 
   const setRoleMutation = useMutation({
@@ -145,14 +146,6 @@ function UserManagementCard() {
   };
 
   const userContent = (() => {
-    if (usersQuery.isLoading) {
-      return (
-        <div className="flex items-center justify-center py-6">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
-      );
-    }
-
     if (users.length === 0) {
       return <p className="text-muted-foreground text-sm">No users found.</p>;
     }
@@ -365,7 +358,9 @@ function AdminDirectoryPage() {
       </div>
 
       <div className="grid gap-6">
-        <UserManagementCard />
+        <Suspense fallback={<CardSkeleton />}>
+          <UserManagementCard />
+        </Suspense>
         <Suspense fallback={<CardSkeleton />}>
           <OrganizationDirectoryCard />
         </Suspense>

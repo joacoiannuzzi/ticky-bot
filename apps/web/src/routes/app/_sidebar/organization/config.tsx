@@ -9,7 +9,9 @@ import Loader from "@/components/loader";
 import { OrgAISettingsCard } from "@/components/org-ai-settings";
 import { GitHubRepositoryAccess } from "@/components/repository-access-card";
 import { Button } from "@/components/ui/button";
+import { getActiveMember } from "@/functions/get-active-member";
 import { authClient } from "@/lib/auth-client";
+import { sessionQueryOptions } from "@/lib/auth-query-options";
 import {
   buildGithubDetails,
   buildJiraDetails,
@@ -26,6 +28,7 @@ const isApiKeySource = (value: unknown): value is ApiKeySource =>
   value === "database" || value === "env" || value === "none";
 
 export const Route = createFileRoute("/app/_sidebar/organization/config")({
+  loader: () => getActiveMember(),
   component: OrganizationConfigPage,
 });
 
@@ -34,7 +37,7 @@ function OrgConfigContent({
 }: {
   readonly organizationId: string;
 }) {
-  const session = authClient.useSession();
+  const session = useSuspenseQuery(sessionQueryOptions());
 
   const settings = useSuspenseQuery(
     orpc.organization.getSettings.queryOptions({
@@ -316,9 +319,9 @@ function OrgConfigContent({
 }
 
 function OrganizationConfigPage() {
-  const activeOrgId = authClient.useActiveOrganization().data?.id;
-  const activeMember = authClient.useActiveMember();
-  const memberRole = activeMember.data?.role;
+  const activeMember = Route.useLoaderData();
+  const activeOrgId = activeMember?.organizationId ?? null;
+  const memberRole = activeMember?.role;
   const isOrgAdmin = memberRole === "owner" || memberRole === "admin";
 
   if (!isOrgAdmin) {
