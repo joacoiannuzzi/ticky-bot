@@ -1,5 +1,5 @@
 import { useForm } from "@tanstack/react-form";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Settings2, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -31,7 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { client, orpc, queryClient } from "@/utils/orpc";
+import { orpc, queryClient } from "@/utils/orpc";
 
 // ============================================================================
 // AI Settings Form
@@ -58,23 +58,17 @@ function AISettingsForm({
 }) {
   const [selectedProvider, setSelectedProvider] = useState(currentProvider);
 
-  const mutation = useMutation({
-    mutationFn: (value: { provider: string; apiKey: string; model: string }) =>
-      client.admin.setAISettings({
-        ...(value.provider && isAIProvider(value.provider)
-          ? { provider: value.provider }
-          : {}),
-        ...(value.apiKey ? { apiKey: value.apiKey } : {}),
-        ...(value.model ? { model: value.model } : {}),
-      }),
-    onSuccess: () => {
-      toast.success("AI settings saved successfully");
-      onSuccess();
-    },
-    onError: (error) => {
-      toast.error(`Failed to save settings: ${error.message}`);
-    },
-  });
+  const mutation = useMutation(
+    orpc.admin.setAISettings.mutationOptions({
+      onSuccess: () => {
+        toast.success("AI settings saved successfully");
+        onSuccess();
+      },
+      onError: (error) => {
+        toast.error(`Failed to save settings: ${error.message}`);
+      },
+    })
+  );
 
   const form = useForm({
     defaultValues: {
@@ -87,7 +81,15 @@ function AISettingsForm({
         toast.error("Please provide at least one value");
         return;
       }
-      await mutation.mutateAsync(value).catch(() => undefined);
+      await mutation
+        .mutateAsync({
+          ...(value.provider && isAIProvider(value.provider)
+            ? { provider: value.provider }
+            : {}),
+          ...(value.apiKey ? { apiKey: value.apiKey } : {}),
+          ...(value.model ? { model: value.model } : {}),
+        })
+        .catch(() => undefined);
     },
     validators: {
       onSubmit: z.object({
@@ -196,20 +198,21 @@ function AISettingsForm({
 
 function AISettingsCard() {
   const [dialogOpen, setDialogOpen] = useState(false);
-  const aiSettings = useQuery(orpc.admin.getAISettings.queryOptions());
+  const aiSettings = useSuspenseQuery(orpc.admin.getAISettings.queryOptions());
 
-  const deleteMutation = useMutation({
-    mutationFn: () => client.admin.deleteAISettings({ apiKey: true }),
-    onSuccess: () => {
-      toast.success("AI API key removed");
-      queryClient.invalidateQueries({
-        queryKey: orpc.admin.getAISettings.queryOptions().queryKey,
-      });
-    },
-    onError: (error) => {
-      toast.error(`Failed to remove settings: ${error.message}`);
-    },
-  });
+  const deleteMutation = useMutation(
+    orpc.admin.deleteAISettings.mutationOptions({
+      onSuccess: () => {
+        toast.success("AI API key removed");
+        queryClient.invalidateQueries({
+          queryKey: orpc.admin.getAISettings.queryOptions().queryKey,
+        });
+      },
+      onError: (error) => {
+        toast.error(`Failed to remove settings: ${error.message}`);
+      },
+    })
+  );
 
   const handleFormSuccess = () => {
     setDialogOpen(false);
@@ -218,18 +221,15 @@ function AISettingsCard() {
     });
   };
 
-  const data = aiSettings.data;
-  const hasEnvApiKey = Boolean(data?.envApiKeyConfigured);
-  const isConfigured = Boolean(data?.apiKeyConfigured) || hasEnvApiKey;
+  const { data } = aiSettings;
+  const hasEnvApiKey = Boolean(data.envApiKeyConfigured);
+  const isConfigured = Boolean(data.apiKeyConfigured) || hasEnvApiKey;
 
   const getStatusText = () => {
-    if (aiSettings.isLoading) {
-      return "Loading...";
-    }
     if (hasEnvApiKey) {
       return "Configured via .env";
     }
-    if (data?.apiKeyConfigured) {
+    if (data.apiKeyConfigured) {
       return "Configured";
     }
     return "Not configured";
@@ -237,14 +237,14 @@ function AISettingsCard() {
   const statusText = getStatusText();
 
   const providerLabel =
-    AI_PROVIDERS.find((p) => p.value === (data?.envProvider ?? data?.provider))
+    AI_PROVIDERS.find((p) => p.value === (data.envProvider ?? data.provider))
       ?.label ?? "OpenRouter";
 
   const getApiKeyLabel = (): string => {
     if (hasEnvApiKey) {
       return "Set (from .env)";
     }
-    if (data?.apiKeyConfigured) {
+    if (data.apiKeyConfigured) {
       return "Set";
     }
     return "Not set";
@@ -272,7 +272,7 @@ function AISettingsCard() {
           <div className="flex items-center gap-2">
             <span className="text-sm">Provider:</span>
             <Badge variant="secondary">{providerLabel}</Badge>
-            {data?.envProvider ? (
+            {data.envProvider ? (
               <Badge className="text-xs" variant="outline">
                 .env
               </Badge>
@@ -287,9 +287,9 @@ function AISettingsCard() {
           <div className="flex items-center gap-2">
             <span className="text-sm">Model:</span>
             <Badge variant="outline">
-              {data?.envModel ?? data?.model ?? "Default"}
+              {data.envModel ?? data.model ?? "Default"}
             </Badge>
-            {data?.envModel ? (
+            {data.envModel ? (
               <Badge className="text-xs" variant="outline">
                 .env
               </Badge>
@@ -309,7 +309,7 @@ function AISettingsCard() {
                 <DialogTrigger asChild>
                   <Button variant="outline">
                     <Settings2 className="mr-2 h-4 w-4" />
-                    {data?.apiKeyConfigured ? "Update Settings" : "Configure"}
+                    {data.apiKeyConfigured ? "Update Settings" : "Configure"}
                   </Button>
                 </DialogTrigger>
                 <DialogContent>
@@ -321,17 +321,17 @@ function AISettingsCard() {
                     </DialogDescription>
                   </DialogHeader>
                   <AISettingsForm
-                    currentModel={data?.model ?? null}
-                    currentProvider={data?.provider ?? "openrouter"}
+                    currentModel={data.model ?? null}
+                    currentProvider={data.provider ?? "openrouter"}
                     onSuccess={handleFormSuccess}
                   />
                 </DialogContent>
               </Dialog>
 
-              {data?.apiKeyConfigured && (
+              {data.apiKeyConfigured && (
                 <Button
                   disabled={deleteMutation.isPending}
-                  onClick={() => deleteMutation.mutate()}
+                  onClick={() => deleteMutation.mutate({ apiKey: true })}
                   variant="destructive"
                 >
                   <Trash2 className="mr-2 h-4 w-4" />

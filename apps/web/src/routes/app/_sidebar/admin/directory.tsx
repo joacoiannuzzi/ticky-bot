@@ -1,8 +1,9 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Building2, Shield, UserCog } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { toast } from "sonner";
+import { CardSkeleton } from "@/components/card-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,9 +23,13 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { authClient } from "@/lib/auth-client";
-import { client, orpc, queryClient } from "@/utils/orpc";
+import { orpc, queryClient } from "@/utils/orpc";
 
 export const Route = createFileRoute("/app/_sidebar/admin/directory")({
+  loader: ({ context: { queryClient, orpc } }) =>
+    queryClient.ensureQueryData(
+      orpc.admin.listOrganizationsWithMembers.queryOptions()
+    ),
   component: AdminDirectoryPage,
 });
 
@@ -246,40 +251,27 @@ function UserManagementCard() {
 }
 
 function OrganizationDirectoryCard() {
-  const organizations = useQuery(
+  const organizations = useSuspenseQuery(
     orpc.admin.listOrganizationsWithMembers.queryOptions()
   );
 
-  const toggleCustomAI = useMutation({
-    mutationFn: ({
-      organizationId,
-      allowCustomAI,
-    }: {
-      organizationId: string;
-      allowCustomAI: boolean;
-    }) => client.admin.setOrgCustomAIFlag({ organizationId, allowCustomAI }),
-    onSuccess: () => {
-      toast.success("Custom AI setting updated");
-      queryClient.invalidateQueries({
-        queryKey:
-          orpc.admin.listOrganizationsWithMembers.queryOptions().queryKey,
-      });
-    },
-    onError: (error) => {
-      toast.error(`Failed to update setting: ${error.message}`);
-    },
-  });
+  const toggleCustomAI = useMutation(
+    orpc.admin.setOrgCustomAIFlag.mutationOptions({
+      onSuccess: () => {
+        toast.success("Custom AI setting updated");
+        queryClient.invalidateQueries({
+          queryKey:
+            orpc.admin.listOrganizationsWithMembers.queryOptions().queryKey,
+        });
+      },
+      onError: (error) => {
+        toast.error(`Failed to update setting: ${error.message}`);
+      },
+    })
+  );
 
   const organizationContent = (() => {
-    if (organizations.isLoading) {
-      return (
-        <div className="flex items-center justify-center py-6">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
-      );
-    }
-
-    if ((organizations.data?.length ?? 0) === 0) {
+    if (organizations.data.length === 0) {
       return (
         <p className="text-muted-foreground text-sm">No organizations found.</p>
       );
@@ -287,7 +279,7 @@ function OrganizationDirectoryCard() {
 
     return (
       <div className="space-y-4">
-        {organizations.data?.map((organization) => (
+        {organizations.data.map((organization) => (
           <div className="rounded-lg border p-3" key={organization.id}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <p className="font-medium text-sm">{organization.name}</p>
@@ -374,7 +366,9 @@ function AdminDirectoryPage() {
 
       <div className="grid gap-6">
         <UserManagementCard />
-        <OrganizationDirectoryCard />
+        <Suspense fallback={<CardSkeleton />}>
+          <OrganizationDirectoryCard />
+        </Suspense>
       </div>
     </main>
   );

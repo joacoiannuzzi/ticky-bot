@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import type { DetailItem } from "@/utils/config-helpers";
-import { client, orpc, queryClient } from "@/utils/orpc";
+import { orpc, queryClient } from "@/utils/orpc";
 
 type ApiKeySource = "database" | "env" | "none";
 
@@ -169,25 +169,22 @@ function ApiKeySection({
   oauthConnected: boolean;
   onApiKeyUpdate: () => void;
 }) {
-  const deleteMutation = useMutation({
-    mutationFn: () =>
-      client.organization.deleteApiKey({
-        organizationId,
-        provider,
-      }),
-    onSuccess: () => {
-      toast.success("API key removed");
-      queryClient.invalidateQueries({
-        queryKey: orpc.organization.getApiKeys.queryOptions({
-          input: { organizationId },
-        }).queryKey,
-      });
-      onApiKeyUpdate();
-    },
-    onError: (error) => {
-      toast.error(`Failed to remove API key: ${error.message}`);
-    },
-  });
+  const deleteMutation = useMutation(
+    orpc.organization.deleteApiKey.mutationOptions({
+      onSuccess: () => {
+        toast.success("API key removed");
+        queryClient.invalidateQueries({
+          queryKey: orpc.organization.getApiKeys.queryOptions({
+            input: { organizationId },
+          }).queryKey,
+        });
+        onApiKeyUpdate();
+      },
+      onError: (error) => {
+        toast.error(`Failed to remove API key: ${error.message}`);
+      },
+    })
+  );
 
   const handleApiKeySuccess = () => {
     queryClient.invalidateQueries({
@@ -227,7 +224,9 @@ function ApiKeySection({
             {apiKeyConfigured && (
               <Button
                 disabled={deleteMutation.isPending}
-                onClick={() => deleteMutation.mutate()}
+                onClick={() =>
+                  deleteMutation.mutate({ organizationId, provider })
+                }
                 size="sm"
                 variant="destructive"
               >

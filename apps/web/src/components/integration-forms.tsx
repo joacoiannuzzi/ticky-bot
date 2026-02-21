@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { client } from "@/utils/orpc";
+import { orpc } from "@/utils/orpc";
 
 export type ApiKeyProvider = "jira" | "github" | "slack";
 
@@ -42,25 +42,17 @@ export const providerFormConfig: Readonly<
 };
 
 export function JiraApiKeyForm({ organizationId, onSuccess }: ApiKeyFormProps) {
-  const mutation = useMutation({
-    mutationFn: (value: { host: string; email: string; apiKey: string }) =>
-      client.organization.setApiKey({
-        organizationId,
-        apiKey: {
-          provider: "jira",
-          host: value.host,
-          email: value.email,
-          apiKey: value.apiKey,
-        },
-      }),
-    onSuccess: () => {
-      toast.success("Jira API key saved successfully");
-      onSuccess();
-    },
-    onError: (error) => {
-      toast.error(`Failed to save API key: ${error.message}`);
-    },
-  });
+  const mutation = useMutation(
+    orpc.organization.setApiKey.mutationOptions({
+      onSuccess: () => {
+        toast.success("Jira API key saved successfully");
+        onSuccess();
+      },
+      onError: (error) => {
+        toast.error(`Failed to save API key: ${error.message}`);
+      },
+    })
+  );
 
   const form = useForm({
     defaultValues: {
@@ -69,8 +61,17 @@ export function JiraApiKeyForm({ organizationId, onSuccess }: ApiKeyFormProps) {
       apiKey: "",
     },
     onSubmit: async ({ value }) => {
-      // Error already handled by onError callback, catch to prevent unhandled rejection
-      await mutation.mutateAsync(value).catch(() => undefined);
+      await mutation
+        .mutateAsync({
+          organizationId,
+          apiKey: {
+            provider: "jira",
+            host: value.host,
+            email: value.email,
+            apiKey: value.apiKey,
+          },
+        })
+        .catch(() => undefined);
     },
     validators: {
       onSubmit: z.object({
@@ -179,31 +180,32 @@ export function GitHubApiKeyForm({
   organizationId,
   onSuccess,
 }: ApiKeyFormProps) {
-  const mutation = useMutation({
-    mutationFn: (value: { apiKey: string }) =>
-      client.organization.setApiKey({
-        organizationId,
-        apiKey: {
-          provider: "github",
-          apiKey: value.apiKey,
-        },
-      }),
-    onSuccess: () => {
-      toast.success("GitHub API key saved successfully");
-      onSuccess();
-    },
-    onError: (error) => {
-      toast.error(`Failed to save API key: ${error.message}`);
-    },
-  });
+  const mutation = useMutation(
+    orpc.organization.setApiKey.mutationOptions({
+      onSuccess: () => {
+        toast.success("GitHub API key saved successfully");
+        onSuccess();
+      },
+      onError: (error) => {
+        toast.error(`Failed to save API key: ${error.message}`);
+      },
+    })
+  );
 
   const form = useForm({
     defaultValues: {
       apiKey: "",
     },
     onSubmit: async ({ value }) => {
-      // Error already handled by onError callback, catch to prevent unhandled rejection
-      await mutation.mutateAsync(value).catch(() => undefined);
+      await mutation
+        .mutateAsync({
+          organizationId,
+          apiKey: {
+            provider: "github",
+            apiKey: value.apiKey,
+          },
+        })
+        .catch(() => undefined);
     },
     validators: {
       onSubmit: z.object({
@@ -267,31 +269,32 @@ export function SlackApiKeyForm({
   organizationId,
   onSuccess,
 }: ApiKeyFormProps) {
-  const mutation = useMutation({
-    mutationFn: (value: { botToken: string }) =>
-      client.organization.setApiKey({
-        organizationId,
-        apiKey: {
-          provider: "slack",
-          botToken: value.botToken,
-        },
-      }),
-    onSuccess: () => {
-      toast.success("Slack credentials saved successfully");
-      onSuccess();
-    },
-    onError: (error) => {
-      toast.error(`Failed to save credentials: ${error.message}`);
-    },
-  });
+  const mutation = useMutation(
+    orpc.organization.setApiKey.mutationOptions({
+      onSuccess: () => {
+        toast.success("Slack credentials saved successfully");
+        onSuccess();
+      },
+      onError: (error) => {
+        toast.error(`Failed to save credentials: ${error.message}`);
+      },
+    })
+  );
 
   const form = useForm({
     defaultValues: {
       botToken: "",
     },
     onSubmit: async ({ value }) => {
-      // Error already handled by onError callback, catch to prevent unhandled rejection
-      await mutation.mutateAsync(value).catch(() => undefined);
+      await mutation
+        .mutateAsync({
+          organizationId,
+          apiKey: {
+            provider: "slack",
+            botToken: value.botToken,
+          },
+        })
+        .catch(() => undefined);
     },
     validators: {
       onSubmit: z.object({

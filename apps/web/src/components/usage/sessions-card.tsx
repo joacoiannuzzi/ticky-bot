@@ -42,7 +42,7 @@ interface Session {
 
 interface DeleteMutationPayload {
   readonly sessionId: string;
-  readonly sessionOrgId: string;
+  readonly organizationId: string;
 }
 
 interface SessionsCardProps {

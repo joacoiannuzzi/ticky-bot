@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Slack, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +20,10 @@ import {
 import { orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/app/_sidebar/integrations")({
+  loader: ({ context: { queryClient, orpc } }) =>
+    queryClient.ensureQueryData(
+      orpc.organization.getAvailableOAuthProviders.queryOptions()
+    ),
   component: IntegrationsPage,
 });
 
@@ -138,15 +142,11 @@ function IntegrationsPage() {
     queryFn: () => authClient.listAccounts(),
   });
 
-  const availableOAuthProviders = useQuery(
+  const availableOAuthProviders = useSuspenseQuery(
     orpc.organization.getAvailableOAuthProviders.queryOptions()
   );
 
-  const oauthEnabled = availableOAuthProviders.data ?? {
-    slack: false,
-    atlassian: false,
-    github: false,
-  };
+  const oauthEnabled = availableOAuthProviders.data;
 
   const slackConnectMutation = useMutation({
     mutationFn: () =>

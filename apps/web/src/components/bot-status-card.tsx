@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { AlertTriangle, Bot, Play, RefreshCw, Square } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -21,7 +21,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { client, orpc, queryClient } from "@/utils/orpc";
+import { orpc, queryClient } from "@/utils/orpc";
 
 const POLL_DRAINING_MS = 2000;
 const POLL_ACTIVE_SESSIONS_MS = 5000;
@@ -192,7 +192,7 @@ function RestartButton({
 }
 
 export function BotStatusCard() {
-  const botStatus = useQuery({
+  const botStatus = useSuspenseQuery({
     ...orpc.admin.getBotStatus.queryOptions(),
     refetchInterval: (query) => getRefetchInterval(query.state.data),
   });
@@ -202,45 +202,48 @@ export function BotStatusCard() {
       queryKey: orpc.admin.getBotStatus.queryOptions().queryKey,
     });
 
-  const startMutation = useMutation({
-    mutationFn: () => client.admin.startBot(),
-    onSuccess: () => {
-      toast.success("Bot started");
-      invalidate();
-    },
-    onError: (error) => toast.error(`Failed to start bot: ${error.message}`),
-  });
+  const startMutation = useMutation(
+    orpc.admin.startBot.mutationOptions({
+      onSuccess: () => {
+        toast.success("Bot started");
+        invalidate();
+      },
+      onError: (error) => toast.error(`Failed to start bot: ${error.message}`),
+    })
+  );
 
-  const stopMutation = useMutation({
-    mutationFn: () => client.admin.stopBot(),
-    onSuccess: () => {
-      toast.success("Bot is stopping...");
-      invalidate();
-    },
-    onError: (error) => toast.error(`Failed to stop bot: ${error.message}`),
-  });
+  const stopMutation = useMutation(
+    orpc.admin.stopBot.mutationOptions({
+      onSuccess: () => {
+        toast.success("Bot is stopping...");
+        invalidate();
+      },
+      onError: (error) => toast.error(`Failed to stop bot: ${error.message}`),
+    })
+  );
 
-  const restartMutation = useMutation({
-    mutationFn: () => client.admin.restartBot(),
-    onSuccess: () => {
-      toast.success("Bot is restarting...");
-      invalidate();
-    },
-    onError: (error) => toast.error(`Failed to restart bot: ${error.message}`),
-  });
+  const restartMutation = useMutation(
+    orpc.admin.restartBot.mutationOptions({
+      onSuccess: () => {
+        toast.success("Bot is restarting...");
+        invalidate();
+      },
+      onError: (error) =>
+        toast.error(`Failed to restart bot: ${error.message}`),
+    })
+  );
 
-  const isLoaded = !botStatus.isLoading && botStatus.data !== undefined;
-  const isRunning = botStatus.data?.running ?? false;
-  const isDraining = botStatus.data?.draining ?? false;
-  const activeSessionCount = botStatus.data?.activeSessionCount ?? 0;
-  const errorMessage = botStatus.data?.error ?? null;
+  const isRunning = botStatus.data.running;
+  const isDraining = botStatus.data.draining;
+  const activeSessionCount = botStatus.data.activeSessionCount ?? 0;
+  const errorMessage = botStatus.data.error ?? null;
   const isBusy =
     isDraining ||
     startMutation.isPending ||
     stopMutation.isPending ||
     restartMutation.isPending;
   const hasActiveSessions = isRunning && activeSessionCount > 0;
-  const buttonsDisabled = !isLoaded || isBusy;
+  const buttonsDisabled = isBusy;
 
   return (
     <Card>
@@ -259,13 +262,13 @@ export function BotStatusCard() {
             ) : null}
             <Badge
               variant={getBotBadgeVariant(
-                isLoaded,
+                true,
                 isDraining,
                 errorMessage,
                 isRunning
               )}
             >
-              {getBotStatusLabel(isLoaded, isDraining, errorMessage, isRunning)}
+              {getBotStatusLabel(true, isDraining, errorMessage, isRunning)}
             </Badge>
           </div>
         </div>
@@ -288,12 +291,12 @@ export function BotStatusCard() {
                 activeSessionCount={activeSessionCount}
                 disabled={buttonsDisabled}
                 hasActiveSessions={hasActiveSessions}
-                onStop={() => stopMutation.mutate()}
+                onStop={() => stopMutation.mutate({})}
               />
             ) : (
               <Button
                 disabled={buttonsDisabled}
-                onClick={() => startMutation.mutate()}
+                onClick={() => startMutation.mutate({})}
                 variant="default"
               >
                 <Play className="mr-2 h-4 w-4" />
@@ -305,7 +308,7 @@ export function BotStatusCard() {
               disabled={buttonsDisabled}
               hasActiveSessions={hasActiveSessions}
               isPending={restartMutation.isPending}
-              onRestart={() => restartMutation.mutate()}
+              onRestart={() => restartMutation.mutate({})}
             />
           </div>
         </div>
