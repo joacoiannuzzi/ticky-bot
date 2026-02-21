@@ -44,7 +44,7 @@
     "check": "turbo check-types && bun run lint && bun run check:immutable && bun run check:code-style",
     "db:studio": "turbo -F @ticky-bot/db db:studio",
     "db:migrate": "turbo -F @ticky-bot/db db:migrate",
-    "postinstall": "lefthook install"
+    "postinstall": "lefthook install && bash scripts/install-hooks.sh"
   },
   "dependencies": {
     "@ticky-bot/env": "workspace:*",
