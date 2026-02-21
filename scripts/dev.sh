@@ -10,7 +10,12 @@ MAIN_WORKTREE="$(git worktree list --porcelain | head -1 | sed 's/^worktree //')
 if [[ "$WORKTREE_PATH" == "$MAIN_WORKTREE" ]]; then
   NAME="ticky"
 else
-  WORKTREE_NAME="$(basename "$WORKTREE_PATH")"
+  # Use the branch name (without prefix) to derive the worktree identifier.
+  # This avoids issues where the worktree folder has the same name as the repo
+  # (e.g. vibe-kanban worktrees: .../cc41-make-new-organiz/ticky-bot).
+  BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+  # Strip common branch prefixes (e.g. "vk/cc41-task" -> "cc41-task")
+  WORKTREE_NAME="${BRANCH##*/}"
   NAME="ticky-${WORKTREE_NAME}"
 fi
 
