@@ -34,6 +34,7 @@ export default defineConfig({
   ].filter(Boolean),
   server: {
     port,
+    host: "127.0.0.1",
     strictPort: !isDev,
   },
   preview: {
