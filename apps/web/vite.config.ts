@@ -33,6 +33,7 @@ export default defineConfig({
   ].filter(Boolean),
   server: {
     port: 3001,
+    strictPort: !isDev,
   },
   preview: {
     port: 3001,
