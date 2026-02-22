@@ -231,7 +231,6 @@ const run = async (): Promise<void> => {
   await manager.start();
   logStatus(getStatus(manager));
 
-  // biome-ignore lint/correctness/noUndeclaredVariables: Bun global is available at runtime
   const server = Bun.serve({
     port: PORT,
     fetch: createRouter(manager),
