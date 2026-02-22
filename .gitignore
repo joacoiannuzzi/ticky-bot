@@ -54,3 +54,5 @@ temp
 local.db
 .devtools
 .automaker
+
+.claude/worktrees
