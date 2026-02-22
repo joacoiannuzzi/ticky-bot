@@ -38,6 +38,7 @@ DB_NAME="ticky_bot_${SANITIZED}"
 PG_HOST="localhost"
 PG_PORT="54333"
 PG_USER="ticky"
+export PGPASSWORD="ticky"
 
 echo "Dropping per-worktree database: $DB_NAME"
 if dropdb -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" --if-exists "$DB_NAME" 2>/dev/null; then

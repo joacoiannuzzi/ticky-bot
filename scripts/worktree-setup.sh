@@ -44,6 +44,7 @@ DB_NAME="ticky_bot_${SANITIZED}"
 PG_HOST="localhost"
 PG_PORT="54333"
 PG_USER="ticky"
+export PGPASSWORD="ticky"
 DATABASE_URL="postgres://${PG_USER}:${PG_USER}@${PG_HOST}:${PG_PORT}/${DB_NAME}"
 
 echo "Creating per-worktree database: $DB_NAME"

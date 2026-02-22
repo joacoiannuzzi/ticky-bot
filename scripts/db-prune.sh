@@ -10,6 +10,7 @@
 PG_HOST="localhost"
 PG_PORT="54333"
 PG_USER="ticky"
+export PGPASSWORD="ticky"
 FORCE=false
 
 if [[ "$1" == "--force" ]]; then
