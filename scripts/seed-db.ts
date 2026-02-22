@@ -11,6 +11,7 @@
  */
 
 import { db, STANDALONE_ORG_ID, schema } from "@ticky-bot/db";
+import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 
 const ADMIN_EMAIL = "admin@ticky.bot";
@@ -34,11 +35,8 @@ if (existingUser.length > 0) {
 
 const now = new Date();
 
-// Hash the password using bcrypt (same algorithm better-auth uses)
-const hashedPassword = await Bun.password.hash(ADMIN_PASSWORD, {
-  algorithm: "bcrypt",
-  cost: 10,
-});
+// Hash using better-auth's own scrypt implementation for compatibility
+const hashedPassword = await hashPassword(ADMIN_PASSWORD);
 
 await db.insert(schema.user).values({
   id: ADMIN_USER_ID,
