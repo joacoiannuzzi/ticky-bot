@@ -1,4 +1,5 @@
 import {
+  AuthUIContext,
   DeleteOrganizationCard,
   OrganizationInvitationsCard,
   OrganizationLogoCard,
@@ -7,6 +8,7 @@ import {
   OrganizationView,
 } from "@daveyplate/better-auth-ui";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useContext } from "react";
 import { match } from "ts-pattern";
 
 export const Route = createFileRoute(
@@ -44,11 +46,12 @@ function OrganizationNav({ active }: { active: string }) {
 
 function RouteComponent() {
   const { organizationView } = Route.useParams();
+  const { organization: organizationOptions } = useContext(AuthUIContext);
 
   const content = match(organizationView)
     .with("settings", () => (
       <div className="flex w-full flex-col gap-4 md:gap-6">
-        <OrganizationLogoCard />
+        {organizationOptions?.logo && <OrganizationLogoCard />}
         <OrganizationNameCard />
         <DeleteOrganizationCard />
       </div>
