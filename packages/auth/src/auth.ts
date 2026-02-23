@@ -152,6 +152,18 @@ export const auth = betterAuth({
             return;
           }
 
+          // If this user has a pending invitation, skip creating a personal org —
+          // they'll join an existing org when they accept the invitation.
+          const pendingInvitation = await db.query.invitation.findFirst({
+            where: and(
+              eq(schema.invitation.email, user.email),
+              eq(schema.invitation.status, "pending")
+            ),
+          });
+          if (pendingInvitation) {
+            return;
+          }
+
           // In multiple mode, create a default organization for every new user
           const emailPrefix = user.email.split("@")[0] ?? user.email;
           const slug = emailPrefix.toLowerCase().replace(/[^a-z0-9-]/g, "-");
