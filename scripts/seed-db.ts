@@ -10,7 +10,13 @@
  *   DATABASE_URL=postgres://... bun run scripts/seed-db.ts
  */
 
-import { db, STANDALONE_ORG_ID, schema } from "@ticky-bot/db";
+import {
+  db,
+  STANDALONE_ORG_ID,
+  STANDALONE_ORG_NAME,
+  STANDALONE_ORG_SLUG,
+  schema,
+} from "@ticky-bot/db";
 import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 
@@ -57,6 +63,17 @@ await db.insert(schema.account).values({
   createdAt: now,
   updatedAt: now,
 });
+
+// Ensure the default organization exists (auto-created only when APP_MODE=standalone)
+await db
+  .insert(schema.organization)
+  .values({
+    id: STANDALONE_ORG_ID,
+    name: STANDALONE_ORG_NAME,
+    slug: STANDALONE_ORG_SLUG,
+    createdAt: now,
+  })
+  .onConflictDoNothing();
 
 await db.insert(schema.member).values({
   id: ADMIN_MEMBER_ID,
