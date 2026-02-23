@@ -34,7 +34,7 @@ export const Route = createFileRoute("/app")({
           authView: "sign-in",
         },
         search: {
-          callbackUrl: location.pathname,
+          redirectTo: location.pathname,
         },
       });
     }
@@ -60,7 +60,7 @@ function AuthenticatedLayout() {
       <SignedOut>
         <Navigate
           params={{ authView: "sign-in" }}
-          search={{ callbackUrl: location.pathname }}
+          search={{ redirectTo: location.pathname }}
           to="/auth/$authView"
         />
       </SignedOut>
