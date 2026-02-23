@@ -2,7 +2,6 @@
 
 import {
   AuthUIContext,
-  CreateOrganizationDialog,
   OrganizationLogo,
   useCurrentOrganization,
 } from "@daveyplate/better-auth-ui";
@@ -15,6 +14,7 @@ import {
 } from "lucide-react";
 import { useCallback, useContext, useEffect, useState } from "react";
 
+import { CreateOrganizationDialog } from "@/components/create-organization-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -161,6 +161,7 @@ export function OrganizationSwitcher({ appMode }: { appMode: AppMode }) {
     account: accountOptions,
     organization: organizationOptions,
     navigate,
+    onSessionChange,
     toast,
     viewPaths,
     Link,
@@ -226,6 +227,7 @@ export function OrganizationSwitcher({ appMode }: { appMode: AppMode }) {
       }
 
       organizationRefetch?.();
+      onSessionChange?.();
     },
     [
       authClient,
@@ -234,6 +236,7 @@ export function OrganizationSwitcher({ appMode }: { appMode: AppMode }) {
       organizationOptions?.basePath,
       navigate,
       organizationRefetch,
+      onSessionChange,
     ]
   );
 
@@ -379,7 +382,6 @@ export function OrganizationSwitcher({ appMode }: { appMode: AppMode }) {
         </DropdownMenu>
 
         <CreateOrganizationDialog
-          localization={localization}
           onOpenChange={setIsCreateOrgDialogOpen}
           open={isCreateOrgDialogOpen}
         />

@@ -70,19 +70,11 @@ fi
 
 # Files to symlink (relative to worktree root) — .env is handled above
 FILES_TO_LINK=(
-  ".env.per"
-  ".env.prod"
-  ".env.real"
-  ".env.squire"
   ".claude/settings.local.json"
-  "local.db"
 )
 
 # Directories to symlink
-DIRS_TO_LINK=(
-  ".automaker"
-  ".devtools"
-)
+DIRS_TO_LINK=()
 
 echo "Symlinking shared files..."
 
