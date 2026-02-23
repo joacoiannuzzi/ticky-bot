@@ -36,6 +36,11 @@ export default defineConfig({
     port,
     host: "127.0.0.1",
     strictPort: !isDev,
+    ...(isDev && {
+      headers: {
+        "Content-Security-Policy": "frame-ancestors *",
+      },
+    }),
   },
   preview: {
     port,
