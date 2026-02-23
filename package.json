@@ -48,7 +48,8 @@
     "wt": "bash scripts/wt.sh",
     "db:studio": "turbo -F @ticky-bot/db db:studio",
     "db:migrate": "turbo -F @ticky-bot/db db:migrate",
-    "postinstall": "lefthook install --force && bash scripts/install-hooks.sh"
+    "postinstall": "lefthook install --force && bash scripts/install-hooks.sh",
+    "vibe-kanban": "bunx vibe-kanban@latest"
   },
   "dependencies": {
     "@ticky-bot/env": "workspace:*",
