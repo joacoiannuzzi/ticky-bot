@@ -288,6 +288,7 @@ export const auth = betterAuth({
             inviterEmail: data.inviter.user.email,
             organizationName: data.organization.name,
             inviteLink,
+            role: data.role,
           }),
         });
       },
