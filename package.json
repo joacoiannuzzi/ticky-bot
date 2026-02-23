@@ -45,6 +45,7 @@
     "db:seed": "bun run scripts/seed-db.ts",
     "db:cleanup": "bash scripts/worktree-cleanup.sh",
     "db:prune": "bash scripts/db-prune.sh",
+    "wt": "bash scripts/wt.sh",
     "db:studio": "turbo -F @ticky-bot/db db:studio",
     "db:migrate": "turbo -F @ticky-bot/db db:migrate",
     "postinstall": "lefthook install --force && bash scripts/install-hooks.sh"

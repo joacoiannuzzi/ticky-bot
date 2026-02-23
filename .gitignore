@@ -55,4 +55,5 @@ local.db
 .devtools
 .automaker
 
+.worktrees
 .claude/worktrees
