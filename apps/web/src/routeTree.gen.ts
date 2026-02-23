@@ -22,9 +22,9 @@ import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
 import { Route as ApiBotInstallerCallbackRouteImport } from './routes/api/bot-installer/callback'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as AppSidebarAdminRouteRouteImport } from './routes/app/_sidebar/admin/route'
+import { Route as AppSidebarOrganizationSettingsRouteImport } from './routes/app/_sidebar/organization/settings'
 import { Route as AppSidebarOrganizationMembersRouteImport } from './routes/app/_sidebar/organization/members'
 import { Route as AppSidebarOrganizationConfigRouteImport } from './routes/app/_sidebar/organization/config'
-import { Route as AppSidebarOrganizationOrganizationViewRouteImport } from './routes/app/_sidebar/organization/$organizationView'
 import { Route as AppSidebarAdminSettingsRouteImport } from './routes/app/_sidebar/admin/settings'
 import { Route as AppSidebarAdminDirectoryRouteImport } from './routes/app/_sidebar/admin/directory'
 import { Route as AppSidebarAccountAccountViewRouteImport } from './routes/app/_sidebar/account/$accountView'
@@ -99,6 +99,12 @@ const AppSidebarAdminRouteRoute = AppSidebarAdminRouteRouteImport.update({
   path: '/admin',
   getParentRoute: () => AppSidebarRouteRoute,
 } as any)
+const AppSidebarOrganizationSettingsRoute =
+  AppSidebarOrganizationSettingsRouteImport.update({
+    id: '/organization/settings',
+    path: '/organization/settings',
+    getParentRoute: () => AppSidebarRouteRoute,
+  } as any)
 const AppSidebarOrganizationMembersRoute =
   AppSidebarOrganizationMembersRouteImport.update({
     id: '/organization/members',
@@ -109,12 +115,6 @@ const AppSidebarOrganizationConfigRoute =
   AppSidebarOrganizationConfigRouteImport.update({
     id: '/organization/config',
     path: '/organization/config',
-    getParentRoute: () => AppSidebarRouteRoute,
-  } as any)
-const AppSidebarOrganizationOrganizationViewRoute =
-  AppSidebarOrganizationOrganizationViewRouteImport.update({
-    id: '/organization/$organizationView',
-    path: '/organization/$organizationView',
     getParentRoute: () => AppSidebarRouteRoute,
   } as any)
 const AppSidebarAdminSettingsRoute = AppSidebarAdminSettingsRouteImport.update({
@@ -189,9 +189,9 @@ export interface FileRoutesByFullPath {
   '/app/account/$accountView': typeof AppSidebarAccountAccountViewRoute
   '/app/admin/directory': typeof AppSidebarAdminDirectoryRoute
   '/app/admin/settings': typeof AppSidebarAdminSettingsRoute
-  '/app/organization/$organizationView': typeof AppSidebarOrganizationOrganizationViewRoute
   '/app/organization/config': typeof AppSidebarOrganizationConfigRoute
   '/app/organization/members': typeof AppSidebarOrganizationMembersRoute
+  '/app/organization/settings': typeof AppSidebarOrganizationSettingsRoute
   '/app/admin/usage/sessions': typeof AppSidebarAdminUsageSessionsRoute
   '/app/organization/usage/sessions': typeof AppSidebarOrganizationUsageSessionsRoute
   '/app/admin/usage/': typeof AppSidebarAdminUsageIndexRoute
@@ -212,9 +212,9 @@ export interface FileRoutesByTo {
   '/app/account/$accountView': typeof AppSidebarAccountAccountViewRoute
   '/app/admin/directory': typeof AppSidebarAdminDirectoryRoute
   '/app/admin/settings': typeof AppSidebarAdminSettingsRoute
-  '/app/organization/$organizationView': typeof AppSidebarOrganizationOrganizationViewRoute
   '/app/organization/config': typeof AppSidebarOrganizationConfigRoute
   '/app/organization/members': typeof AppSidebarOrganizationMembersRoute
+  '/app/organization/settings': typeof AppSidebarOrganizationSettingsRoute
   '/app/admin/usage/sessions': typeof AppSidebarAdminUsageSessionsRoute
   '/app/organization/usage/sessions': typeof AppSidebarOrganizationUsageSessionsRoute
   '/app/admin/usage': typeof AppSidebarAdminUsageIndexRoute
@@ -240,9 +240,9 @@ export interface FileRoutesById {
   '/app/_sidebar/account/$accountView': typeof AppSidebarAccountAccountViewRoute
   '/app/_sidebar/admin/directory': typeof AppSidebarAdminDirectoryRoute
   '/app/_sidebar/admin/settings': typeof AppSidebarAdminSettingsRoute
-  '/app/_sidebar/organization/$organizationView': typeof AppSidebarOrganizationOrganizationViewRoute
   '/app/_sidebar/organization/config': typeof AppSidebarOrganizationConfigRoute
   '/app/_sidebar/organization/members': typeof AppSidebarOrganizationMembersRoute
+  '/app/_sidebar/organization/settings': typeof AppSidebarOrganizationSettingsRoute
   '/app/_sidebar/admin/usage/sessions': typeof AppSidebarAdminUsageSessionsRoute
   '/app/_sidebar/organization/usage/sessions': typeof AppSidebarOrganizationUsageSessionsRoute
   '/app/_sidebar/admin/usage/': typeof AppSidebarAdminUsageIndexRoute
@@ -268,9 +268,9 @@ export interface FileRouteTypes {
     | '/app/account/$accountView'
     | '/app/admin/directory'
     | '/app/admin/settings'
-    | '/app/organization/$organizationView'
     | '/app/organization/config'
     | '/app/organization/members'
+    | '/app/organization/settings'
     | '/app/admin/usage/sessions'
     | '/app/organization/usage/sessions'
     | '/app/admin/usage/'
@@ -291,9 +291,9 @@ export interface FileRouteTypes {
     | '/app/account/$accountView'
     | '/app/admin/directory'
     | '/app/admin/settings'
-    | '/app/organization/$organizationView'
     | '/app/organization/config'
     | '/app/organization/members'
+    | '/app/organization/settings'
     | '/app/admin/usage/sessions'
     | '/app/organization/usage/sessions'
     | '/app/admin/usage'
@@ -318,9 +318,9 @@ export interface FileRouteTypes {
     | '/app/_sidebar/account/$accountView'
     | '/app/_sidebar/admin/directory'
     | '/app/_sidebar/admin/settings'
-    | '/app/_sidebar/organization/$organizationView'
     | '/app/_sidebar/organization/config'
     | '/app/_sidebar/organization/members'
+    | '/app/_sidebar/organization/settings'
     | '/app/_sidebar/admin/usage/sessions'
     | '/app/_sidebar/organization/usage/sessions'
     | '/app/_sidebar/admin/usage/'
@@ -430,6 +430,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSidebarAdminRouteRouteImport
       parentRoute: typeof AppSidebarRouteRoute
     }
+    '/app/_sidebar/organization/settings': {
+      id: '/app/_sidebar/organization/settings'
+      path: '/organization/settings'
+      fullPath: '/app/organization/settings'
+      preLoaderRoute: typeof AppSidebarOrganizationSettingsRouteImport
+      parentRoute: typeof AppSidebarRouteRoute
+    }
     '/app/_sidebar/organization/members': {
       id: '/app/_sidebar/organization/members'
       path: '/organization/members'
@@ -442,13 +449,6 @@ declare module '@tanstack/react-router' {
       path: '/organization/config'
       fullPath: '/app/organization/config'
       preLoaderRoute: typeof AppSidebarOrganizationConfigRouteImport
-      parentRoute: typeof AppSidebarRouteRoute
-    }
-    '/app/_sidebar/organization/$organizationView': {
-      id: '/app/_sidebar/organization/$organizationView'
-      path: '/organization/$organizationView'
-      fullPath: '/app/organization/$organizationView'
-      preLoaderRoute: typeof AppSidebarOrganizationOrganizationViewRouteImport
       parentRoute: typeof AppSidebarRouteRoute
     }
     '/app/_sidebar/admin/settings': {
@@ -573,9 +573,9 @@ interface AppSidebarRouteRouteChildren {
   AppSidebarIndexRoute: typeof AppSidebarIndexRoute
   AppSidebarOrganizationUsageRouteRoute: typeof AppSidebarOrganizationUsageRouteRouteWithChildren
   AppSidebarAccountAccountViewRoute: typeof AppSidebarAccountAccountViewRoute
-  AppSidebarOrganizationOrganizationViewRoute: typeof AppSidebarOrganizationOrganizationViewRoute
   AppSidebarOrganizationConfigRoute: typeof AppSidebarOrganizationConfigRoute
   AppSidebarOrganizationMembersRoute: typeof AppSidebarOrganizationMembersRoute
+  AppSidebarOrganizationSettingsRoute: typeof AppSidebarOrganizationSettingsRoute
 }
 
 const AppSidebarRouteRouteChildren: AppSidebarRouteRouteChildren = {
@@ -586,10 +586,9 @@ const AppSidebarRouteRouteChildren: AppSidebarRouteRouteChildren = {
   AppSidebarOrganizationUsageRouteRoute:
     AppSidebarOrganizationUsageRouteRouteWithChildren,
   AppSidebarAccountAccountViewRoute: AppSidebarAccountAccountViewRoute,
-  AppSidebarOrganizationOrganizationViewRoute:
-    AppSidebarOrganizationOrganizationViewRoute,
   AppSidebarOrganizationConfigRoute: AppSidebarOrganizationConfigRoute,
   AppSidebarOrganizationMembersRoute: AppSidebarOrganizationMembersRoute,
+  AppSidebarOrganizationSettingsRoute: AppSidebarOrganizationSettingsRoute,
 }
 
 const AppSidebarRouteRouteWithChildren = AppSidebarRouteRoute._addFileChildren(

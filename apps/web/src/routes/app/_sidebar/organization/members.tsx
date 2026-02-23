@@ -1,6 +1,7 @@
 import { OrganizationView } from "@daveyplate/better-auth-ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { Users } from "lucide-react";
+import { OrganizationNav } from "@/components/organization-nav";
 import { getActiveMember } from "@/functions/get-active-member";
 
 export const Route = createFileRoute("/app/_sidebar/organization/members")({
@@ -28,15 +29,13 @@ function OrganizationMembersPage() {
   }
 
   return (
-    <main className="container mx-auto h-full overflow-y-auto p-4 md:p-6">
-      <div className="mb-6">
-        <h1 className="font-bold text-2xl">Members</h1>
-        <p className="text-muted-foreground">
-          Manage your organization's members, invite new users, and assign
-          roles.
-        </p>
+    <main className="container mx-auto h-full overflow-y-scroll p-4 md:p-6">
+      <div className="flex w-full grow flex-col gap-4 md:flex-row md:gap-12">
+        <OrganizationNav />
+        <div className="flex-1">
+          <OrganizationView hideNav pathname="members" />
+        </div>
       </div>
-      <OrganizationView pathname="members" />
     </main>
   );
 }

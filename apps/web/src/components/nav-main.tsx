@@ -48,11 +48,6 @@ const orgItems: NavItem[] = [
 
 const orgAdminItems: NavItem[] = [
   {
-    titleKey: "Members",
-    url: "/app/organization/members",
-    icon: Users,
-  },
-  {
     titleKey: "Configuration",
     url: "/app/organization/config",
     icon: Settings,
