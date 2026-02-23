@@ -190,7 +190,34 @@ export const auth = betterAuth({
     session: {
       create: {
         async before(session, _context) {
-          // Set activeOrganizationId to the user's most recent org
+          // Prefer the user's last actively used organization
+          const userData = await db.query.user.findFirst({
+            where: eq(schema.user.id, session.userId),
+            columns: { lastActiveOrganizationId: true },
+          });
+
+          if (userData?.lastActiveOrganizationId) {
+            // Verify the user is still a member of that org
+            const stillMember = await db.query.member.findFirst({
+              where: and(
+                eq(schema.member.userId, session.userId),
+                eq(
+                  schema.member.organizationId,
+                  userData.lastActiveOrganizationId
+                )
+              ),
+            });
+            if (stillMember) {
+              return {
+                data: {
+                  ...session,
+                  activeOrganizationId: userData.lastActiveOrganizationId,
+                },
+              };
+            }
+          }
+
+          // Fall back to the most recently joined org
           const membership = await db.query.member.findFirst({
             where: eq(schema.member.userId, session.userId),
             orderBy: [desc(schema.member.createdAt)],
@@ -204,6 +231,18 @@ export const auth = betterAuth({
             };
           }
           return { data: session };
+        },
+      },
+      update: {
+        async after(session) {
+          // Persist the active organization so it's restored on next login
+          const orgId = session.activeOrganizationId;
+          if (typeof orgId === "string") {
+            await db
+              .update(schema.user)
+              .set({ lastActiveOrganizationId: orgId })
+              .where(eq(schema.user.id, session.userId));
+          }
         },
       },
     },
