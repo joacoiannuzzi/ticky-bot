@@ -9,7 +9,10 @@ export const Route = createFileRoute("/auth")({
 
     const session = context.session;
     if (session) {
-      throw redirect({ to: "/app" });
+      const searchParams = new URLSearchParams(location.search);
+      const redirectTo = searchParams.get("redirectTo");
+
+      throw redirect({ to: redirectTo ?? "/app" });
     }
   },
 });

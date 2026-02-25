@@ -31,6 +31,52 @@ Run `bun run check` to execute all checks at once.
 
 ---
 
+## Development Server
+
+Start the dev server from the project root:
+
+```bash
+bun run dev
+```
+
+This project uses **portless** to assign stable local hostnames instead of raw ports. The dev server URL depends on the current git worktree:
+
+| Context | URL |
+|---------|-----|
+| Main worktree | `http://ticky.localhost:1355` |
+| Feature worktree (branch `feat/cool-thing`) | `http://cool-thing.ticky.localhost:1355` |
+
+The hostname is derived from the git branch name (with common prefixes like `feat/`, `wt/` stripped). Worktree names are nested under `ticky.localhost` so auth cookies are shared across all worktrees. Vite runs underneath on `127.0.0.1` with a dynamic port managed by portless — **do not use `localhost:3001` directly**; always use the portless URL shown in the terminal when the server starts.
+
+### Per-Worktree Database
+
+Each git worktree gets its own Postgres database so schema migrations and test data don't interfere across worktrees. The database name is derived from the branch: `ticky_bot_<sanitized_branch>` (e.g. `ticky_bot_cool_thing` for `feat/cool-thing`).
+
+**How it works:**
+- `scripts/worktree-setup.sh` (runs on worktree creation via post-checkout hook) creates the DB via `createdb` against the Docker pgvector Postgres (`localhost:54333`), copies `.env` with an overridden `DATABASE_URL`, and runs `scripts/seed-db.ts` to populate dev data.
+- The main worktree keeps using `ticky_bot` — no changes to its `.env`.
+- Migrations run automatically on first import of `@ticky-bot/db`.
+
+**Cleanup:** When removing a worktree, run `bash scripts/worktree-cleanup.sh <path-or-branch>` to drop its database. To find and drop all orphaned databases (from worktrees that no longer exist), run `bun run db:prune` (dry-run) or `bun run db:prune --force`.
+
+**Seed data** (`bun run db:seed`):
+- Admin user: `admin@ticky.bot` / `admin@ticky.bot`
+- Default organization with the admin as owner
+- Sample agent sessions (completed, cancelled)
+- Sample org settings and todo items
+
+The seed script is idempotent — it skips if seed data already exists.
+
+### Testing UI Changes
+
+After making UI changes, always verify them visually using `agent-browser`:
+
+1. Check if the dev server is already running (look for background tasks or processes on port 1355). If not, start it with `bun run dev` in the background.
+2. Open the portless URL with `agent-browser open http://ticky.localhost:1355` (or the worktree-specific URL).
+3. Use `agent-browser snapshot -i` to inspect the page and verify your changes look correct.
+
+---
+
 ## Core Principles
 
 Write code that is **accessible, performant, type-safe, and maintainable**. Focus on clarity and explicit intent over brevity.

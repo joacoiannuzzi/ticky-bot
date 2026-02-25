@@ -7,6 +7,7 @@ import checker from "vite-plugin-checker";
 import tsconfigPaths from "vite-tsconfig-paths";
 
 const isDev = process.env.NODE_ENV !== "production";
+const port = Number(process.env.PORT ?? 3001);
 
 export default defineConfig({
   define: {
@@ -32,9 +33,16 @@ export default defineConfig({
       : undefined,
   ].filter(Boolean),
   server: {
-    port: 3001,
+    port,
+    host: "127.0.0.1",
+    strictPort: !isDev,
+    ...(isDev && {
+      headers: {
+        "Content-Security-Policy": "frame-ancestors *",
+      },
+    }),
   },
   preview: {
-    port: 3001,
+    port,
   },
 });

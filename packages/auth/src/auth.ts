@@ -80,6 +80,8 @@ const trustedOrigins = Array.from(
     [
       env.APP_BASE_URL,
       env.NODE_ENV === "development" ? "http://localhost:3001" : null,
+      env.NODE_ENV === "development" ? "http://ticky.localhost:1355" : null,
+      env.NODE_ENV === "development" ? "http://*.ticky.localhost:1355" : null,
     ]
       .filter((origin) => origin !== null)
       .flatMap((origin) => origin.split(","))
@@ -90,6 +92,12 @@ const trustedOrigins = Array.from(
 export const auth = betterAuth({
   baseURL: env.APP_BASE_URL,
   secret: env.BETTER_AUTH_SECRET,
+  advanced: {
+    crossSubDomainCookies: {
+      enabled: env.NODE_ENV === "development",
+      domain: "ticky.localhost",
+    },
+  },
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,
@@ -144,6 +152,18 @@ export const auth = betterAuth({
             return;
           }
 
+          // If this user has a pending invitation, skip creating a personal org —
+          // they'll join an existing org when they accept the invitation.
+          const pendingInvitation = await db.query.invitation.findFirst({
+            where: and(
+              eq(schema.invitation.email, user.email),
+              eq(schema.invitation.status, "pending")
+            ),
+          });
+          if (pendingInvitation) {
+            return;
+          }
+
           // In multiple mode, create a default organization for every new user
           const emailPrefix = user.email.split("@")[0] ?? user.email;
           const slug = emailPrefix.toLowerCase().replace(/[^a-z0-9-]/g, "-");
@@ -170,7 +190,34 @@ export const auth = betterAuth({
     session: {
       create: {
         async before(session, _context) {
-          // Set activeOrganizationId to the user's most recent org
+          // Prefer the user's last actively used organization
+          const userData = await db.query.user.findFirst({
+            where: eq(schema.user.id, session.userId),
+            columns: { lastActiveOrganizationId: true },
+          });
+
+          if (userData?.lastActiveOrganizationId) {
+            // Verify the user is still a member of that org
+            const stillMember = await db.query.member.findFirst({
+              where: and(
+                eq(schema.member.userId, session.userId),
+                eq(
+                  schema.member.organizationId,
+                  userData.lastActiveOrganizationId
+                )
+              ),
+            });
+            if (stillMember) {
+              return {
+                data: {
+                  ...session,
+                  activeOrganizationId: userData.lastActiveOrganizationId,
+                },
+              };
+            }
+          }
+
+          // Fall back to the most recently joined org
           const membership = await db.query.member.findFirst({
             where: eq(schema.member.userId, session.userId),
             orderBy: [desc(schema.member.createdAt)],
@@ -184,6 +231,18 @@ export const auth = betterAuth({
             };
           }
           return { data: session };
+        },
+      },
+      update: {
+        async after(session) {
+          // Persist the active organization so it's restored on next login
+          const orgId = session.activeOrganizationId;
+          if (typeof orgId === "string") {
+            await db
+              .update(schema.user)
+              .set({ lastActiveOrganizationId: orgId })
+              .where(eq(schema.user.id, session.userId));
+          }
         },
       },
     },
@@ -280,6 +339,7 @@ export const auth = betterAuth({
             inviterEmail: data.inviter.user.email,
             organizationName: data.organization.name,
             inviteLink,
+            role: data.role,
           }),
         });
       },

@@ -36,6 +36,13 @@
       "when": 1771558150418,
       "tag": "0004_last_fantastic_four",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1771877676741,
+      "tag": "0005_swift_yellow_claw",
+      "breakpoints": true
     }
   ]
 }

@@ -6,19 +6,33 @@ import { match, P } from "ts-pattern";
 /**
  * Security headers applied to API responses.
  */
+const isDev = process.env.NODE_ENV !== "production";
+
 const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
-  "X-Frame-Options": "DENY",
+  ...(isDev
+    ? { "Content-Security-Policy": "frame-ancestors *" }
+    : { "X-Frame-Options": "DENY" }),
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   "X-XSS-Protection": "0",
 };
 
+const API_RATE_LIMIT = 100;
+const GENERAL_RATE_LIMIT = 200;
+const RATE_LIMIT_TTL_SECONDS = 60;
+
 /** General API routes — relaxed limit for normal usage */
-const apiLimiter = createRateLimiter({ threshold: 100, ttl: 60 });
+const apiLimiter = createRateLimiter({
+  threshold: API_RATE_LIMIT,
+  ttl: RATE_LIMIT_TTL_SECONDS,
+});
 
 /** Catch-all for pages, static assets, etc. */
-const generalLimiter = createRateLimiter({ threshold: 200, ttl: 60 });
+const generalLimiter = createRateLimiter({
+  threshold: GENERAL_RATE_LIMIT,
+  ttl: RATE_LIMIT_TTL_SECONDS,
+});
 
 /**
  * Select rate limiter by route. Auth routes are excluded because
@@ -44,7 +58,7 @@ const getClientIP = (request: Request): string => {
 
 const RATE_LIMITED_RESPONSE = new Response("Too Many Requests", {
   status: 429,
-  headers: { "Retry-After": "60" },
+  headers: { "Retry-After": String(RATE_LIMIT_TTL_SECONDS) },
 });
 
 /**

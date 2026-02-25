@@ -75,7 +75,6 @@ const SERVER_PORT = Number(process.env.PORT ?? 3001);
 const CLIENT_DIRECTORY = path.resolve(process.cwd(), "dist/client");
 const SERVER_ENTRY_POINT = path.resolve(process.cwd(), "dist/server/server.js");
 const PATH_SEPARATOR_REGEX = /[/\\]/;
-const bun = globalThis.Bun;
 
 // Logging utilities for professional output
 const log = {
@@ -160,7 +159,7 @@ function convertGlobToRegExp(globPattern: string): RegExp {
  * Compute ETag for a given data buffer
  */
 function computeEtag(data: Uint8Array): string {
-  const hash = bun.hash(data);
+  const hash = Bun.hash(data);
   return `W/"${hash.toString(16)}-${data.byteLength.toString()}"`;
 }
 
@@ -245,7 +244,7 @@ function compressDataIfAppropriate(
   const gzipInput =
     data.buffer instanceof ArrayBuffer ? data.buffer : data.slice().buffer;
   const gzipResult = Result.fromThrowable(
-    () => bun.gzipSync(gzipInput),
+    () => Bun.gzipSync(gzipInput),
     () => undefined
   )();
   return gzipResult.isOk() ? gzipResult.value : undefined;
@@ -256,7 +255,7 @@ function createOnDemandHandler(
   mimeType: string
 ): (req: Request) => Response {
   return () => {
-    const fileOnDemand = bun.file(filepath);
+    const fileOnDemand = Bun.file(filepath);
     return new Response(fileOnDemand, {
       headers: {
         "Content-Type": mimeType,
@@ -461,7 +460,7 @@ async function processStaticFile(
   const route = `/${relativePath.split(path.sep).join(path.posix.sep)}`;
   const fileResult = await ResultAsync.fromPromise(
     (async () => {
-      const file = bun.file(filepath);
+      const file = Bun.file(filepath);
 
       if (!(await file.exists()) || file.size === 0) {
         return null;
@@ -584,15 +583,15 @@ function createCompositeGlobPattern() {
     .map((s) => s.trim())
     .filter(Boolean);
   if (raw.length === 0) {
-    return new bun.Glob("**/*");
+    return new Bun.Glob("**/*");
   }
   if (raw.length === 1) {
     const firstPattern = raw[0];
     if (firstPattern) {
-      return new bun.Glob(firstPattern);
+      return new Bun.Glob(firstPattern);
     }
   }
-  return new bun.Glob(`{${raw.join(",")}}`);
+  return new Bun.Glob(`{${raw.join(",")}}`);
 }
 
 /**
@@ -728,7 +727,7 @@ async function initializeServer() {
     Promise.withResolvers<ServerHandler | null>();
 
   // Start the server immediately so /health is available during init
-  const server = bun.serve({
+  const server = Bun.serve({
     port: SERVER_PORT,
 
     routes: {
