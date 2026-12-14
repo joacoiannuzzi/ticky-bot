@@ -8,6 +8,8 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 
 > **Project status:** Functional portfolio project with public source code. No hosted demo is currently available. Running it requires your own Slack, Jira, GitHub, database, and AI-provider credentials.
+>
+> **Reviewing the code?** Start with the [Reviewer Guide](#reviewer-guide): where to look, key design decisions, and known limitations.
 
 TickyBot turns Slack conversations into actionable Jira issues. An LLM agent gathers conversation context, asks for clarification when needed, inspects relevant GitHub repositories, discovers required Jira fields, and creates a structured ticket with a link back to the original Slack request.
 
@@ -55,6 +57,54 @@ flowchart LR
 - Encrypted integration credentials in multi-organization mode.
 - Usage dashboards for sessions, models, tools, tokens, duration, and cost.
 - Type-safe APIs across frontend and backend.
+
+## Reviewer Guide
+
+TickyBot is a solo project: I designed and built the agent, the integrations, the dashboard, and the deployment setup. It was tested privately with a small team; it is not an active SaaS.
+
+### Where to start
+
+The agent is about 800 lines. Read these files in order:
+
+| File | What it shows |
+|---|---|
+| [`packages/bot/src/bot/workflows/ticket-creation.ts`](packages/bot/src/bot/workflows/ticket-creation.ts) | Entry point: Slack mention → load thread, repos, and Jira projects → run agent → report result |
+| [`packages/bot/src/ai/ticket-creator-agent.ts`](packages/bot/src/ai/ticket-creator-agent.ts) | Tool-calling loop (AI SDK `ToolLoopAgent`), Slack progress updates, token and cost tracking |
+| [`packages/bot/src/ai/ticket-creator-agent-prompts.ts`](packages/bot/src/ai/ticket-creator-agent-prompts.ts) | System prompt and the workflow the agent follows |
+| [`packages/bot/src/ai/tools/github/`](packages/bot/src/ai/tools/github) | Read-only repository tools: list, search, read files |
+| [`packages/bot/src/ai/tools/jira/`](packages/bot/src/ai/tools/jira) | Project metadata discovery and ticket creation, split into payload, fields, guards, and traceability |
+| [`packages/bot/src/ai/tools/slack/respond-to-slack.ts`](packages/bot/src/ai/tools/slack/respond-to-slack.ts) | Clarification tool: the agent asks the user in-thread instead of guessing |
+| [`packages/shared/src/crypto.ts`](packages/shared/src/crypto.ts) | Encryption of per-organization integration credentials |
+
+### Design decisions
+
+- **Agent with tools, not a single prompt.** The model decides which repositories and files to read, so tickets reference real code. Each tool does one thing and returns structured results, which keeps the loop debuggable.
+- **Guardrails in code, not only in the prompt.** `createJiraTicket` refuses to run until the agent has read at least 3 files. File reads are capped at 5 files per call and 3,000 characters per file to control context size and cost. The loop stops after 50 steps.
+- **Ask instead of guess.** When the request is ambiguous (unclear issue or target project), the agent uses `respondToSlack` to ask in the same thread and stops.
+- **Jira fields discovered at runtime.** The agent reads each project's issue types and required fields before creating the ticket, so it works across Jira projects without per-project configuration.
+- **Read-only GitHub access, scoped by allowlist.** The agent can only list, search, and read files in organizations and repositories allowed via `GITHUB_ORGS` / `GITHUB_REPOS` or each organization's settings.
+- **Visible and cancellable.** Each tool call updates a Slack status message, and users can cancel a running session (backed by an `AbortController`).
+- **Cost visibility.** Every session records steps, tool calls, tokens, and cost, shown in the usage dashboard.
+- **Errors as values.** The codebase uses `neverthrow` `Result` types instead of `throw` / `try-catch`, so failure paths are explicit in function signatures. Custom checks in `scripts/` enforce this along with immutability and no type casts.
+- **Encrypted credentials.** In multi-organization mode, Slack, GitHub, Jira, and AI credentials are stored encrypted with XChaCha20-Poly1305.
+
+### Known limitations and next steps
+
+- **No automated tests or evals yet.** Quality checks cover types, lint, and code style only. Next step: an eval set of real Slack threads with expected tickets, run on every prompt or model change, plus unit tests for the Jira payload builders.
+- **Result detection parses the agent's final text.** The ticket key is extracted with a regex. A structured final output (or reading the `createJiraTicket` tool result directly) would be more robust.
+- **Tool usage stats are partial.** Success counts and timings per tool are placeholders; only call counts are real.
+- **Encryption key is derived from `BETTER_AUTH_SECRET`.** Fine for a prototype; production would use a dedicated key with rotation (for example, a KMS).
+- **Session state lives in process memory.** Running more than one instance would need shared state (for example, Redis or the database).
+- **Logging is plain `console` output.** Production would need structured logs and tracing per agent session.
+
+### AI-assisted development
+
+I built TickyBot with AI coding agents (Claude Code and Cursor) as the main development tools. To keep generated code consistent, the repository includes:
+
+- [`AGENTS.md`](AGENTS.md): coding standards and project rules that agents read before making changes.
+- Automated checks that run on every commit via Lefthook: type checking, Ultracite/Biome lint, and custom scripts that reject mutations, type casts, `throw`, `try-catch`, and `switch`.
+
+Agents get immediate feedback from these checks and fix their own output. My focus was architecture, agent and tool design, and reviewing every change.
 
 ## Tech Stack
 
@@ -132,7 +182,7 @@ Copy the generated value into `BETTER_AUTH_SECRET`, then complete required Slack
 bun run dev
 ```
 
-The development command prints the Portless URL used by the current branch, normally under `ticky.localhost:1355`.
+The development command runs the app behind [Portless](https://github.com/vercel-labs/portless), which gives each branch or worktree a stable local hostname instead of a port number. It prints the URL, normally under `ticky.localhost:1355`.
 
 ## Configuration
 
